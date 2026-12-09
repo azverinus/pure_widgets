@@ -1,0 +1,23 @@
+name: pure_widgets
+description: Headless Flutter widgets. Behaviour, state, focus, keyboard and accessibility with zero styling, the foundation for your own design system.
+version: 0.0.0
+repository: https://github.com/azverinus/pure_widgets
+issue_tracker: https://github.com/azverinus/pure_widgets/issues
+topics:
+  - flutter
+  - widgets
+  - headless
+  - accessibility
+  - design-system
+
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
