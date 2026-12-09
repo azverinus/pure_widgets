@@ -57,6 +57,52 @@ void main() {
     }
   });
 
+  group('button non-repeating shortcuts', () {
+    // Hosts the button bindings under an outer activation shortcut that does
+    // take repeats, as WidgetsApp's default shortcuts do.
+    Future<void> pump(WidgetTester tester, {required VoidCallback onActivate}) async {
+      final node = FocusNode(debugLabel: 'button');
+      addTearDown(node.dispose);
+      await tester.pumpWidget(
+        Shortcuts(
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+          },
+          child: Shortcuts(
+            shortcuts: PureIntentActions.button.nonRepeatingShortcuts,
+            child: Actions(
+              actions: PureIntentActions.button.actions(onPressed: onActivate),
+              child: Focus(focusNode: node, autofocus: true, child: const SizedBox()),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space, LogicalKeyboardKey.numpadEnter]) {
+      testWidgets('a held ${key.debugName} activates once', (tester) async {
+        var calls = 0;
+        await pump(tester, onActivate: () => calls++);
+
+        await tester.sendKeyDownEvent(key);
+        await tester.sendKeyRepeatEvent(key);
+        await tester.sendKeyRepeatEvent(key);
+        await tester.sendKeyUpEvent(key);
+
+        expect(calls, 1);
+      });
+    }
+
+    test('the repeating shortcuts still take repeats', () {
+      for (final activator in PureIntentActions.button.shortcuts.keys) {
+        expect((activator as SingleActivator).includeRepeats, isTrue);
+      }
+    });
+  });
+
   group('menu', () {
     test('uses the stock next and previous focus actions', () {
       final actions = PureIntentActions.menu.actions(onDismiss: () {}, onFirstFocus: () {}, onLastFocus: () {});

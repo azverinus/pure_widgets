@@ -13,3 +13,4 @@ export 'src/state/state_scope.dart' hide PureStateScopeBuilder;
 export 'src/utils/conditional_builder.dart';
 export 'src/utils/hit_testable_container.dart';
 export 'src/utils/platform_resolver.dart';
+export 'src/widgets/pure_button.dart';

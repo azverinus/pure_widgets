@@ -47,7 +47,15 @@ class PureButtonIntentActions {
 
   Map<ShortcutActivator, Intent> get shortcuts => _buttonShortcuts;
 
-  Map<Type, Action<Intent>> actions({required VoidCallback onPressed}) => _activation(onPressed);
+  /// The [shortcuts] without key repeats: a held key activates once. Repeats
+  /// are consumed here, so they do not reach an enclosing activation shortcut
+  /// (such as `WidgetsApp`'s) that would invoke [actions] again.
+  Map<ShortcutActivator, Intent> get nonRepeatingShortcuts => _buttonShortcutsNoRepeat;
+
+  Map<Type, Action<Intent>> actions({required VoidCallback onPressed}) => <Type, Action<Intent>>{
+    ..._activation(onPressed),
+    _KeyRepeatIntent: DoNothingAction(),
+  };
 }
 
 class PureLinkIntentActions {
@@ -229,6 +237,36 @@ const Map<ShortcutActivator, Intent> _buttonShortcuts = <ShortcutActivator, Inte
   SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
   SingleActivator(LogicalKeyboardKey.numpadEnter): ButtonActivateIntent(),
 };
+
+const Map<ShortcutActivator, Intent> _buttonShortcutsNoRepeat = <ShortcutActivator, Intent>{
+  SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false): ActivateIntent(),
+  SingleActivator(LogicalKeyboardKey.space, includeRepeats: false): ActivateIntent(),
+  SingleActivator(LogicalKeyboardKey.numpadEnter, includeRepeats: false): ButtonActivateIntent(),
+  _KeyRepeatActivator(LogicalKeyboardKey.enter): _KeyRepeatIntent(),
+  _KeyRepeatActivator(LogicalKeyboardKey.space): _KeyRepeatIntent(),
+  _KeyRepeatActivator(LogicalKeyboardKey.numpadEnter): _KeyRepeatIntent(),
+};
+
+/// Matches only the key-repeat events of [trigger].
+class _KeyRepeatActivator extends ShortcutActivator {
+  const _KeyRepeatActivator(this.trigger);
+
+  final LogicalKeyboardKey trigger;
+
+  @override
+  Iterable<LogicalKeyboardKey> get triggers => <LogicalKeyboardKey>[trigger];
+
+  @override
+  bool accepts(KeyEvent event, HardwareKeyboard state) => event is KeyRepeatEvent && event.logicalKey == trigger;
+
+  @override
+  String debugDescribeKeys() => 'repeat of ${trigger.debugName}';
+}
+
+/// A key repeat the button consumes without acting.
+class _KeyRepeatIntent extends Intent {
+  const _KeyRepeatIntent();
+}
 
 const Map<ShortcutActivator, Intent> _linkShortcuts = <ShortcutActivator, Intent>{
   SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false): _LinkActivateIntent(),

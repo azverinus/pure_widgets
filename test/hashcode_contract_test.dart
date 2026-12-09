@@ -1,0 +1,50 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pure_widgets/pure_widgets.dart';
+
+typedef _StateFactory = PureState Function(Set<WidgetState> states);
+
+class _ContractCase {
+  const _ContractCase({required this.description, required this.orderedStates, required this.create});
+
+  final String description;
+  final List<WidgetState> orderedStates;
+  final _StateFactory create;
+}
+
+/// Verifies the hashCode/equals contract for every exported state type: equal
+/// snapshots built from differently ordered sets have equal hash codes.
+///
+/// Each widget ticket adds its state type to [cases].
+void main() {
+  group('hashCode/equals contract verification', () {
+    void expectHashCodeContract({required _StateFactory create, required List<WidgetState> orderedStates}) {
+      final state1 = create({...orderedStates});
+      final state2 = create({...orderedStates.reversed});
+
+      expect(state1 == state2, isTrue);
+      expect(state1.hashCode, equals(state2.hashCode));
+    }
+
+    final cases = <_ContractCase>[
+      _ContractCase(
+        description: 'PureButtonState',
+        orderedStates: [WidgetState.hovered, WidgetState.focused],
+        create: (states) => PureButtonState(states: states),
+      ),
+    ];
+
+    for (final c in cases) {
+      test('${c.description} honors contract', () {
+        expectHashCodeContract(create: c.create, orderedStates: c.orderedStates);
+      });
+    }
+
+    test('Different states have different equality', () {
+      final state1 = PureButtonState(states: const {WidgetState.hovered});
+      final state2 = PureButtonState(states: const {WidgetState.focused});
+
+      expect(state1 == state2, isFalse);
+    });
+  });
+}
