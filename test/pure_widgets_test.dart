@@ -38,4 +38,23 @@ void main() {
     expect(find.byType(PureFocusableDetector), findsOneWidget);
     expect(find.byType(HitTestableContainer), findsOneWidget);
   });
+
+  test('the barrel exports the public overlay API', () {
+    // Compile-time check: each name resolves through the barrel alone.
+    // OverlayItem, OverlayScope, OverlayStateMixin, handleCloseRequested and
+    // OverlayPlacementScope stay internal (ticket 12).
+    expect(<Type>[
+      AnchoredOverlay,
+      OverlayTriggerScope,
+      OverlayTypeahead,
+      TypeaheadItem,
+      OverlayPositioner,
+      OverlayPositionConfig,
+      OverlayPlacement,
+      OverlaySide,
+      OverlayAlignment,
+    ], hasLength(9));
+    expect(resolveOverlayPlacement, isA<Function>());
+    expect(clampOverlayPosition, isA<Function>());
+  });
 }
