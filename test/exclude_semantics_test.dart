@@ -1,3 +1,5 @@
+import 'dart:ui' show CheckedState, Tristate;
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,6 +45,55 @@ void main() {
                     data.hasAction(SemanticsAction.tap) ||
                     data.hasAction(SemanticsAction.focus),
                 'a button role, tap action, or focus action',
+              ),
+            ),
+          ),
+        );
+      } finally {
+        semanticsHandle.dispose();
+      }
+    });
+
+    testWidgets('PureCheckbox respects excludeSemantics', (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+
+      Future<void> pumpCheckbox({bool excludeSemantics = false}) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PureCheckbox(
+              value: true,
+              onChanged: (_) {},
+              semanticLabel: 'Test Checkbox',
+              excludeSemantics: excludeSemantics,
+              child: const Text('Checkbox'),
+            ),
+          ),
+        ),
+      );
+
+      try {
+        await pumpCheckbox();
+        final checkbox = find.semantics.byLabel(RegExp('Test Checkbox'));
+        expect(checkbox, findsOne);
+        expect(
+          checkbox.evaluate().single,
+          isSemantics(label: 'Test Checkbox', hasCheckedState: true, hasTapAction: true, hasFocusAction: true),
+        );
+
+        await pumpCheckbox(excludeSemantics: true);
+        expect(checkbox, findsNothing);
+        expect(find.semantics.byLabel('Checkbox'), findsNothing);
+        expect(
+          tester.semantics.simulatedAccessibilityTraversal().map((node) => node.getSemanticsData()),
+          isNot(
+            contains(
+              predicate<SemanticsData>(
+                (data) =>
+                    data.flagsCollection.isChecked != CheckedState.none ||
+                    data.flagsCollection.isFocused != Tristate.none ||
+                    data.hasAction(SemanticsAction.tap) ||
+                    data.hasAction(SemanticsAction.focus),
+                'a checked state, focusable state, tap action, or focus action',
               ),
             ),
           ),

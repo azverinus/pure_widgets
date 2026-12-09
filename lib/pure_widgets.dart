@@ -21,4 +21,5 @@ export 'src/utils/hit_testable_container.dart';
 export 'src/utils/merge_pure_button_semantics.dart';
 export 'src/utils/platform_resolver.dart';
 export 'src/widgets/pure_button.dart';
+export 'src/widgets/pure_checkbox.dart';
 export 'src/widgets/pure_popover.dart';

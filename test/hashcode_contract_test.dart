@@ -33,6 +33,11 @@ void main() {
         create: (states) => PureButtonState(states: states),
       ),
       _ContractCase(
+        description: 'PureCheckboxState',
+        orderedStates: [WidgetState.focused, WidgetState.hovered],
+        create: (states) => PureCheckboxState(states: states, isChecked: true, tristate: false),
+      ),
+      _ContractCase(
         description: 'PurePopoverState',
         orderedStates: [WidgetState.hovered, WidgetState.pressed],
         create: (states) => PurePopoverState(states: states, isOpen: true),
