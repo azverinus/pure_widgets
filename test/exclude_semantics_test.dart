@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_widgets/pure_widgets.dart';
 
+import 'semantics/semantics_test_utils.dart';
+
 void main() {
   group('excludeSemantics', () {
     testWidgets('PureButton respects excludeSemantics', (tester) async {
@@ -120,6 +122,56 @@ void main() {
       );
 
       expect(find.bySemanticsLabel(RegExp('Test Popover|Popover')), findsNothing);
+      semanticsHandle.dispose();
+    });
+
+    testWidgets('PureMenu respects excludeSemantics', (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PureMenu<String>(
+              controller: MenuController(),
+              semanticLabel: 'Test Menu',
+              builder: (context, state, child) => const Text('Menu'),
+              overlayBuilder: (context, info) => const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.bySemanticsLabel(RegExp(r'Test Menu')), findsOneWidget);
+      expect(find.bySemanticsLabel('Menu'), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PureMenu<String>(
+              controller: MenuController(),
+              semanticLabel: 'Test Menu',
+              excludeSemantics: true,
+              builder: (context, state, child) => const Text('Menu'),
+              overlayBuilder: (context, info) => const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.bySemanticsLabel(RegExp(r'Test Menu')), findsNothing);
+      expect(find.bySemanticsLabel('Menu'), findsNothing);
+
+      final root = tester.getSemantics(find.byType(Scaffold));
+      final leakedTriggerNodes = collectSemanticsNodes(root, (node) {
+        final data = node.getSemanticsData();
+        return data.label.contains('Test Menu') ||
+            data.label.contains('Menu') ||
+            data.flagsCollection.isButton ||
+            data.flagsCollection.isExpanded != Tristate.none ||
+            data.hasAction(SemanticsAction.tap);
+      });
+      expect(leakedTriggerNodes, isEmpty);
+
       semanticsHandle.dispose();
     });
   });

@@ -42,6 +42,16 @@ void main() {
         orderedStates: [WidgetState.hovered, WidgetState.pressed],
         create: (states) => PurePopoverState(states: states, isOpen: true),
       ),
+      _ContractCase(
+        description: 'PureMenuState',
+        orderedStates: [WidgetState.hovered, WidgetState.selected],
+        create: (states) => PureMenuState(states: states, isOpen: false),
+      ),
+      _ContractCase(
+        description: 'PureMenuItemState',
+        orderedStates: [WidgetState.hovered, WidgetState.selected],
+        create: (states) => PureMenuItemState<String>(states: states, value: 'item1'),
+      ),
     ];
 
     for (final c in cases) {
@@ -63,6 +73,23 @@ void main() {
 
       expect(open == closed, isFalse);
       expect(open, PurePopoverState(states: const {WidgetState.hovered}, isOpen: true));
+    });
+
+    test('PureMenuState equality includes isOpen, PureMenuItemState its value', () {
+      expect(
+        PureMenuState(states: const {WidgetState.hovered}, isOpen: true) ==
+            PureMenuState(states: const {WidgetState.hovered}, isOpen: false),
+        isFalse,
+      );
+      expect(
+        PureMenuItemState<String>(states: const {}, value: 'a') ==
+            PureMenuItemState<String>(states: const {}, value: 'b'),
+        isFalse,
+      );
+      expect(
+        PureMenuItemState<String>(states: const {}, value: 'a'),
+        PureMenuItemState<String>(states: const {}, value: 'a'),
+      );
     });
   });
 }

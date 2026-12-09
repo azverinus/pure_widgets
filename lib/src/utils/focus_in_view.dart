@@ -54,13 +54,16 @@ void revealInView(BuildContext context) {
     // Scroll no further than needed. The order of min and max picks the
     // edge that wins when the rect is larger than the viewport.
     final scrolled = reversed ? math.max(atEnd, math.min(atStart, pixels)) : math.min(atStart, math.max(atEnd, pixels));
+    // Carry the rect into the scrollable's coordinates as painted before the
+    // jump, then move it with the content. Some viewports apply a jump to
+    // their paint transform at once (SingleChildScrollView), others only at
+    // the next layout (slivers), so the transform must be read first.
+    final painted = MatrixUtils.transformRect(object.getTransformTo(box), rect);
     if (scrolled != pixels) {
       position.jumpTo(scrolled);
     }
-    // Layout has not run yet: carry the rect into the scrollable's
-    // coordinates as it was painted, then move it with the content.
     final delta = position.pixels - pixels;
-    rect = MatrixUtils.transformRect(object.getTransformTo(box), rect).shift(switch (direction) {
+    rect = painted.shift(switch (direction) {
       AxisDirection.down => Offset(0, -delta),
       AxisDirection.up => Offset(0, delta),
       AxisDirection.right => Offset(-delta, 0),

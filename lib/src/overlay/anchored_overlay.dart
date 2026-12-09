@@ -17,8 +17,9 @@ import 'positioning.dart';
 ///
 /// 1. Placement: [OverlayPositioner] puts [child] next to the anchor.
 /// 2. Outside taps: a [TapRegion] in the menu's group closes the overlay.
-/// 3. Focus and keys: the overlay is a focus scope that takes focus on open,
-///    on its container unless [initialFocusNode] asks for an item, and
+/// 3. Focus and keys: the overlay is a focus scope that takes focus on open
+///    (unless [focusOnOpen] is false), on its container unless
+///    [initialFocusNode] asks for an item, and
 ///    handles Escape, Arrow Up/Down, Home, and End. A text field in the panel
 ///    keeps Home and End, and Arrow Up/Down when it is multiline. Moving focus
 ///    by key or Tab scrolls only the scrollables inside the panel, never those
@@ -60,6 +61,7 @@ class AnchoredOverlay extends StatefulWidget {
     this.constrainToAvailableSpace = false,
     this.closeOnTapOutside = true,
     this.initialFocusNode,
+    this.focusOnOpen = true,
     this.avoidViewInsets = false,
   });
 
@@ -94,6 +96,14 @@ class AnchoredOverlay extends StatefulWidget {
   /// node of its own, so a screen reader is not moved into the panel by that
   /// focus; give the panel an [initialFocusNode] where it must be.
   final FocusNode? initialFocusNode;
+
+  /// Whether the overlay takes focus once it is built.
+  ///
+  /// When false, focus stays where it is, for a panel that opens beside the
+  /// focused control without moving the keys into it, such as a submenu
+  /// opened by hovering its trigger. Autofocus inside the panel still applies,
+  /// and keys reach the panel once focus moves into it.
+  final bool focusOnOpen;
 
   /// Whether to keep the panel inside the view padding (safe area) and above
   /// the view insets (keyboard), on both axes.
@@ -152,6 +162,21 @@ class AnchoredOverlay extends StatefulWidget {
   /// Requests focus on the nearest [AnchoredOverlay] container node.
   static void focusContainer(BuildContext context) {
     context.getInheritedWidgetOfExactType<_AnchoredOverlayScope>()?.containerFocusNode.requestFocus();
+  }
+
+  /// Moves focus to the first item of the nearest [AnchoredOverlay] that can
+  /// take it, revealing it in view, or to the container when none can.
+  static void focusFirstItem(BuildContext context) {
+    final container = context.getInheritedWidgetOfExactType<_AnchoredOverlayScope>()?.containerFocusNode;
+    if (container == null) {
+      return;
+    }
+    final first = FocusTraversalGroup.maybeOfNode(container)?.findFirstFocus(container, ignoreCurrentFocus: true);
+    if (first == null) {
+      container.requestFocus();
+    } else {
+      requestFocusInView(first);
+    }
   }
 
   /// Returns [info] with its anchor rect replaced by the painted bounds of the
@@ -292,7 +317,7 @@ class _AnchoredOverlayState extends State<AnchoredOverlay> {
     // microtask that may not have run yet, so apply them first.
     FocusManager.instance.applyFocusChangesIfNeeded();
     final focused = _containerFocusNode.enclosingScope?.focusedChild;
-    if (focused != null && focused != _containerFocusNode) {
+    if (!widget.focusOnOpen || (focused != null && focused != _containerFocusNode)) {
       return;
     }
     final item = widget.initialFocusNode;

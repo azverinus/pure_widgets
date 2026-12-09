@@ -6,18 +6,29 @@ import 'package:pure_widgets/pure_widgets.dart';
 
 import 'semantics_update_spy.dart';
 
-// Ported from upstream's anchored_overlay_semantics_update_test.dart. The menu,
-// submenu and select entries and the tooltip-wrapped variant land with those
-// widgets (tickets 14, 15, 16).
+// Ported from upstream's anchored_overlay_semantics_update_test.dart. The
+// select entry and the tooltip-wrapped variant land with tickets 15 and 16.
 void main() {
   final binding = SemanticsUpdateSpyBinding.instance;
   setUp(binding.resetSemanticsUpdates);
 
   const triggerLabel = 'Actions';
+  const parentLabel = 'Open parent menu';
   const fieldLabel = 'Search customers';
   const buttonLabel = 'Clear search';
   final overlays = <String, Widget Function(Widget)>{
     'popover': (panel) => PurePopover(popoverBuilder: (context, info) => panel, child: const Text(triggerLabel)),
+    'menu': (panel) => PureMenu<String>(
+      controller: MenuController(),
+      overlayBuilder: (context, info) => panel,
+      child: const Text(triggerLabel),
+    ),
+    'submenu': (panel) => PureMenu<String>(
+      controller: MenuController(),
+      overlayBuilder: (context, info) =>
+          PureMenuSubmenu<String>(overlayBuilder: (context, info) => panel, child: const Text(triggerLabel)),
+      child: const Text(parentLabel),
+    ),
   };
 
   for (final MapEntry(key: name, value: buildOverlay) in overlays.entries) {
@@ -42,6 +53,10 @@ void main() {
           home: Scaffold(body: Center(child: buildOverlay(panel))),
         ),
       );
+      if (name == 'submenu') {
+        await tester.tap(find.text(parentLabel));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text(triggerLabel));
       await tester.pumpAndSettle();
       expect(binding.detachedNodes, isEmpty);

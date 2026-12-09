@@ -61,4 +61,17 @@ void main() {
   test('the barrel exports PurePopover, its state and the trigger merge scope', () {
     expect(<Type>[PurePopover, PurePopoverState, MergePureButtonSemantics], hasLength(3));
   });
+
+  test('the barrel exports PureMenu, its items, submenu and states', () {
+    expect(<Type>[
+      PureMenu,
+      PureMenuState,
+      PureMenuItem,
+      PureMenuItemState,
+      PureMenuCheckboxItem,
+      PureMenuRadioGroup,
+      PureMenuRadioItem,
+      PureMenuSubmenu,
+    ], hasLength(8));
+  });
 }
