@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_widgets/pure_widgets.dart';
-import 'package:pure_widgets/src/utils/merge_pure_button_semantics.dart';
 
 import '../semantics/semantics_test_utils.dart';
 import '../test_helpers.dart';

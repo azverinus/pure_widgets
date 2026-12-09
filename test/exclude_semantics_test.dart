@@ -51,5 +51,25 @@ void main() {
         semanticsHandle.dispose();
       }
     });
+
+    testWidgets('PurePopover respects excludeSemantics', (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PurePopover(
+              semanticLabel: 'Test Popover',
+              excludeSemantics: true,
+              popoverBuilder: (context, info) => const Text('Overlay'),
+              child: const Text('Popover'),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.bySemanticsLabel(RegExp('Test Popover|Popover')), findsNothing);
+      semanticsHandle.dispose();
+    });
   });
 }

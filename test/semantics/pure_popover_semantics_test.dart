@@ -1,0 +1,601 @@
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pure_widgets/pure_widgets.dart';
+
+import 'semantics_test_utils.dart';
+
+void main() {
+  Widget buildTestApp(Widget child) => MaterialApp(
+    home: Scaffold(body: Center(child: child)),
+  );
+
+  Widget buildPurePopover() => PurePopover(
+    popoverBuilder: (context, info) => Container(
+      width: 200,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: Colors.grey),
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 4, offset: const Offset(0, 2))],
+      ),
+      child: const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [Text('Menu Item 1'), SizedBox(height: 8), Text('Menu Item 2')],
+      ),
+    ),
+    child: const Text('Show Menu'),
+  );
+
+  group('PurePopover Semantics', () {
+    testWidgets('basic popover trigger semantics', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(buildTestApp(buildPurePopover()));
+
+      // Verify trigger element has button-like semantics
+      final summary = summarizeMergedFromRoot(tester, control: ControlType.button);
+      expect(summary.actions.contains('tap'), isTrue);
+      expect(summary.flags.contains('isFocusable'), isTrue);
+
+      handle.dispose();
+    });
+
+    testWidgets('popover opens and closes semantics', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(buildTestApp(buildPurePopover()));
+
+      // Initially closed
+      expect(find.text('Show Menu'), findsOneWidget);
+      expect(find.text('Menu Item 1'), findsNothing);
+
+      // Tap to open
+      await tester.tap(find.text('Show Menu'));
+      await tester.pumpAndSettle();
+
+      // Verify popover is open
+      expect(find.text('Menu Item 1'), findsOneWidget);
+      expect(find.text('Menu Item 2'), findsOneWidget);
+
+      // Tap outside to close
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // Verify popover is closed
+      expect(find.text('Menu Item 1'), findsNothing);
+
+      handle.dispose();
+    });
+
+    testWidgets('keyboard focus semantics', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(buildTestApp(buildPurePopover()));
+
+      // Verify trigger is focusable (basic semantics test)
+      final summary = summarizeMergedFromRoot(tester, control: ControlType.button);
+      expect(summary.flags.contains('isFocusable'), isTrue);
+
+      handle.dispose();
+    });
+
+    testWidgets('escape key behavior semantics', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(buildTestApp(buildPurePopover()));
+
+      // Open popover first
+      await tester.tap(find.text('Show Menu'));
+      await tester.pumpAndSettle();
+
+      // Verify popover is open
+      expect(find.text('Menu Item 1'), findsOneWidget);
+
+      // Press Escape to close
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      // Verify popover closed
+      expect(find.text('Menu Item 1'), findsNothing);
+
+      handle.dispose();
+    });
+
+    testWidgets('focus management semantics', (tester) async {
+      final handle = tester.ensureSemantics();
+      final focusNode = FocusNode();
+
+      await tester.pumpWidget(
+        buildTestApp(
+          PurePopover(
+            popoverBuilder: (context, info) => Container(
+              width: 200,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: Colors.grey),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text('Popover Content'),
+            ),
+            child: Focus(focusNode: focusNode, child: const Text('Focusable Trigger')),
+          ),
+        ),
+      );
+
+      // Request focus on the trigger
+      focusNode.requestFocus();
+      await tester.pump();
+
+      // Verify focus is on the trigger
+      expect(focusNode.hasFocus, isTrue);
+
+      // Open popover
+      await tester.tap(find.text('Focusable Trigger'));
+      await tester.pumpAndSettle();
+
+      // Verify popover is open
+      expect(find.text('Popover Content'), findsOneWidget);
+
+      focusNode.dispose();
+      handle.dispose();
+    });
+
+    testWidgets('hover behavior semantics', (tester) async {
+      final handle = tester.ensureSemantics();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer();
+      await tester.pump();
+
+      await tester.pumpWidget(buildTestApp(buildPurePopover()));
+
+      // Hover over trigger
+      await mouse.moveTo(tester.getCenter(find.text('Show Menu')));
+      await tester.pump();
+
+      // Verify trigger responds to hover (basic test)
+      expect(find.text('Show Menu'), findsOneWidget);
+
+      await mouse.removePointer();
+      handle.dispose();
+    });
+
+    testWidgets('disabled popover semantics', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        buildTestApp(
+          PurePopover(
+            openOnTap: false, // Disable tap interaction
+            popoverBuilder: (context, info) => const Text('Disabled Popover'),
+            child: const Text('Disabled Trigger'),
+          ),
+        ),
+      );
+
+      // Tap should not open the popover
+      await tester.tap(find.text('Disabled Trigger'));
+      await tester.pumpAndSettle();
+
+      // Verify popover didn't open
+      expect(find.text('Disabled Popover'), findsNothing);
+
+      handle.dispose();
+    });
+
+    testWidgets('popover with custom positioning semantics', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        buildTestApp(
+          PurePopover(
+            popoverBuilder: (context, info) => Container(
+              width: 150,
+              height: 100,
+              color: Colors.blue,
+              child: const Center(child: Text('Positioned')),
+            ),
+            child: const Text('Position Test'),
+          ),
+        ),
+      );
+
+      // Open popover
+      await tester.tap(find.text('Position Test'));
+      await tester.pumpAndSettle();
+
+      // Verify positioned popover is visible
+      expect(find.text('Positioned'), findsOneWidget);
+
+      handle.dispose();
+    });
+
+    testWidgets('multiple popovers semantics', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        buildTestApp(
+          Column(
+            children: [
+              PurePopover(
+                popoverBuilder: (context, info) => Container(
+                  width: 150,
+                  padding: const EdgeInsets.all(8),
+                  color: Colors.red,
+                  child: const Text('Popover 1'),
+                ),
+                child: const Text('Trigger 1'),
+              ),
+              const SizedBox(height: 50),
+              PurePopover(
+                popoverBuilder: (context, info) => Container(
+                  width: 150,
+                  padding: const EdgeInsets.all(8),
+                  color: Colors.blue,
+                  child: const Text('Popover 2'),
+                ),
+                child: const Text('Trigger 2'),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      // Open first popover
+      await tester.tap(find.text('Trigger 1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Popover 1'), findsOneWidget);
+      expect(find.text('Popover 2'), findsNothing);
+
+      // Tap outside to close first
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Popover 1'), findsNothing);
+
+      // Open second popover
+      await tester.tap(find.text('Trigger 2'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Popover 2'), findsOneWidget);
+
+      handle.dispose();
+    });
+
+    testWidgets('non-interactive popover content is not marked focusable by internal overlay focus', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(buildTestApp(buildPurePopover()));
+
+      await tester.tap(find.text('Show Menu'));
+      await tester.pumpAndSettle();
+
+      // On Flutter 3.50 the panel's FocusScope (explicitChildNodes) gives each
+      // line its own node; upstream expects one node labelled with both lines.
+      for (final line in ['Menu Item 1', 'Menu Item 2']) {
+        final contentSemantics = tester.getSemantics(find.text(line));
+        expect(contentSemantics, matchesSemantics(label: line));
+        expect(contentSemantics.getSemanticsData().flagsCollection.isFocused, Tristate.none);
+      }
+
+      handle.dispose();
+    });
+  });
+
+  group('PurePopover expanded/collapsed semantics', () {
+    // Reads the disclosure state off the merged trigger node.
+    Tristate expandedOf(WidgetTester tester, String triggerText) =>
+        tester.getSemantics(find.text(triggerText)).getSemanticsData().flagsCollection.isExpanded;
+
+    // AC: A closed component-owned trigger is a named, enabled, focusable button
+    // with a tap action, has an expanded state, and reports isExpanded == false.
+    testWidgets('closed trigger is a named, focusable, collapsed '
+        'expandable button (PureButton path)', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(buildTestApp(buildPurePopover()));
+
+      expect(
+        tester.getSemantics(find.text('Show Menu')),
+        matchesSemantics(
+          label: 'Show Menu',
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          isFocusable: true,
+          hasExpandedState: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+        ),
+      );
+
+      handle.dispose();
+    });
+
+    // AC: After opening isExpanded == true; after Escape or outside-tap
+    // dismissal it reports isExpanded == false again.
+    testWidgets('expanded state follows tap open, escape, and outside-tap '
+        'dismissal', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(buildTestApp(buildPurePopover()));
+
+      expect(expandedOf(tester, 'Show Menu'), Tristate.isFalse);
+
+      // Open via tap.
+      await tester.tap(find.text('Show Menu'));
+      await tester.pumpAndSettle();
+      expect(expandedOf(tester, 'Show Menu'), Tristate.isTrue);
+
+      // Close via Escape.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(expandedOf(tester, 'Show Menu'), Tristate.isFalse);
+
+      // Re-open, then close via outside tap.
+      await tester.tap(find.text('Show Menu'));
+      await tester.pumpAndSettle();
+      expect(expandedOf(tester, 'Show Menu'), Tristate.isTrue);
+
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(expandedOf(tester, 'Show Menu'), Tristate.isFalse);
+
+      handle.dispose();
+    });
+
+    // AC: Controller-driven close reports isExpanded == false again.
+    testWidgets('controller open/close updates trigger expanded state', (tester) async {
+      final handle = tester.ensureSemantics();
+      final controller = MenuController();
+
+      await tester.pumpWidget(
+        buildTestApp(
+          PurePopover(
+            controller: controller,
+            popoverBuilder: (context, info) => const Text('Content'),
+            child: const Text('Show Menu'),
+          ),
+        ),
+      );
+
+      expect(expandedOf(tester, 'Show Menu'), Tristate.isFalse);
+
+      controller.open();
+      await tester.pumpAndSettle();
+      expect(expandedOf(tester, 'Show Menu'), Tristate.isTrue);
+
+      controller.close();
+      await tester.pumpAndSettle();
+      expect(expandedOf(tester, 'Show Menu'), Tristate.isFalse);
+
+      handle.dispose();
+    });
+
+    // AC: Both trigger construction paths have equivalent state semantics. This
+    // exercises the child-owned Focus path (child is a Focus with its own node).
+    testWidgets('child-owned Focus trigger exposes equivalent expanded state', (tester) async {
+      final handle = tester.ensureSemantics();
+      final focusNode = FocusNode();
+
+      await tester.pumpWidget(
+        buildTestApp(
+          PurePopover(
+            popoverBuilder: (context, info) => const Text('Content'),
+            child: Focus(focusNode: focusNode, child: const Text('Trigger')),
+          ),
+        ),
+      );
+
+      // Closed: an expandable button reporting collapsed, equivalent to the
+      // PureButton path's state semantics.
+      final closed = tester.getSemantics(find.text('Trigger')).getSemanticsData();
+      expect(closed.flagsCollection.isButton, isTrue);
+      expect(closed.hasAction(SemanticsAction.tap), isTrue);
+      expect(closed.flagsCollection.isExpanded, Tristate.isFalse);
+
+      // Open and close via the trigger's own tap toggle.
+      await tester.tap(find.text('Trigger'));
+      await tester.pumpAndSettle();
+      expect(expandedOf(tester, 'Trigger'), Tristate.isTrue);
+
+      await tester.tap(find.text('Trigger'));
+      await tester.pumpAndSettle();
+      expect(expandedOf(tester, 'Trigger'), Tristate.isFalse);
+
+      focusNode.dispose();
+      handle.dispose();
+    });
+
+    testWidgets('both trigger paths own their accessible name independently of the parent', (tester) async {
+      final handle = tester.ensureSemantics();
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+
+      for (final child in <Widget>[
+        const Text('Visible Trigger'),
+        Focus(focusNode: focusNode, child: const Text('Visible Trigger')),
+      ]) {
+        await tester.pumpWidget(
+          buildTestApp(
+            Semantics(
+              container: true,
+              label: 'Workspace',
+              child: PurePopover(
+                semanticLabel: 'Filter options',
+                popoverBuilder: (context, info) => const Text('Content'),
+                child: child,
+              ),
+            ),
+          ),
+        );
+
+        final parent = find.semantics.byLabel('Workspace').evaluate().single;
+        final trigger = tester.getSemantics(find.text('Visible Trigger'));
+        expect(trigger.id, isNot(parent.id));
+        expect(parent.getSemanticsData().flagsCollection.isButton, isFalse);
+        final data = trigger.getSemanticsData();
+        expect(data.label, 'Filter options');
+        expect(data.flagsCollection.isButton, isTrue);
+        expect(data.flagsCollection.isExpanded, Tristate.isFalse);
+        expect(data.hasAction(SemanticsAction.tap), isTrue);
+      }
+
+      handle.dispose();
+    });
+
+    testWidgets('semanticLabel keeps focus semantics on both trigger paths', (tester) async {
+      final handle = tester.ensureSemantics();
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+
+      for (final child in <Widget>[
+        const Text('Visible Trigger'),
+        Focus(focusNode: focusNode, child: const Text('Visible Trigger')),
+      ]) {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          buildTestApp(
+            PurePopover(
+              triggerFocusNode: focusNode,
+              semanticLabel: 'Filter options',
+              popoverBuilder: (context, info) => const Text('Content'),
+              child: child,
+            ),
+          ),
+        );
+        focusNode.requestFocus();
+        await tester.pump();
+
+        final data = tester.getSemantics(find.text('Visible Trigger')).getSemanticsData();
+        expect(data.label, 'Filter options');
+        expect(data.flagsCollection.isFocused, Tristate.isTrue, reason: '$child');
+        expect(data.hasAction(SemanticsAction.focus), isTrue, reason: '$child');
+
+        focusNode.unfocus();
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(find.text('Visible Trigger')).getSemanticsData().flagsCollection.isFocused,
+          Tristate.isFalse,
+          reason: '$child',
+        );
+      }
+
+      handle.dispose();
+    });
+
+    testWidgets('the semantics tap action toggles the popover on both trigger paths', (tester) async {
+      final handle = tester.ensureSemantics();
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+
+      for (final child in <Widget>[const Text('Trigger'), Focus(focusNode: focusNode, child: const Text('Trigger'))]) {
+        await tester.pumpWidget(
+          buildTestApp(PurePopover(popoverBuilder: (context, info) => const Text('Content'), child: child)),
+        );
+
+        void tapTrigger() => tester.semantics.tap(find.semantics.byLabel('Trigger'));
+
+        tapTrigger();
+        await tester.pumpAndSettle();
+        expect(find.text('Content'), findsOneWidget, reason: '$child');
+
+        tapTrigger();
+        await tester.pumpAndSettle();
+        expect(find.text('Content'), findsNothing, reason: '$child');
+      }
+
+      handle.dispose();
+    });
+
+    // AC: openOnTap: false does not gain controller-mutating expand/collapse
+    // actions; the trigger's activation policy stays caller-owned.
+    testWidgets('openOnTap: false exposes no expand/collapse actions or state', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        buildTestApp(
+          PurePopover(
+            openOnTap: false,
+            popoverBuilder: (context, info) => const Text('Content'),
+            child: const Text('Trigger'),
+          ),
+        ),
+      );
+
+      final data = tester.getSemantics(find.text('Trigger')).getSemanticsData();
+      expect(data.hasAction(SemanticsAction.expand), isFalse);
+      expect(data.hasAction(SemanticsAction.collapse), isFalse);
+      // No component-owned disclosure state either; the caller owns the trigger.
+      expect(data.flagsCollection.isExpanded, Tristate.none);
+
+      handle.dispose();
+    });
+
+    testWidgets('openOnTap: false: the caller merges expanded into its PureButton', (tester) async {
+      final handle = tester.ensureSemantics();
+      final controller = MenuController();
+
+      await tester.pumpWidget(
+        buildTestApp(
+          PurePopover(
+            controller: controller,
+            openOnTap: false,
+            popoverBuilder: (context, info) => const Text('Content'),
+            builder: (context, state, child) => Semantics(
+              container: true,
+              expanded: state.isOpen,
+              child: MergePureButtonSemantics(
+                child: PureButton(
+                  onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+                  child: const Text('Trigger'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final closed = tester.getSemantics(find.text('Trigger')).getSemanticsData();
+      expect(closed.flagsCollection.isButton, isTrue);
+      expect(closed.flagsCollection.isExpanded, Tristate.isFalse);
+      expect(closed.hasAction(SemanticsAction.tap), isTrue);
+
+      await tester.tap(find.text('Trigger'));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(find.text('Trigger')).getSemanticsData().flagsCollection.isExpanded, Tristate.isTrue);
+
+      handle.dispose();
+    });
+
+    // AC: excludeSemantics: true continues to suppress the component's
+    // semantics, including the new expanded state.
+    testWidgets('excludeSemantics suppresses trigger button and expanded '
+        'state', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        buildTestApp(
+          PurePopover(
+            excludeSemantics: true,
+            popoverBuilder: (context, info) => const Text('Content'),
+            child: const Text('Show Menu'),
+          ),
+        ),
+      );
+
+      final data = tester.getSemantics(find.text('Show Menu')).getSemanticsData();
+      expect(data.flagsCollection.isButton, isFalse);
+      expect(data.flagsCollection.isExpanded, Tristate.none);
+
+      handle.dispose();
+    });
+  });
+}

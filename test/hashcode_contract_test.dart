@@ -32,6 +32,11 @@ void main() {
         orderedStates: [WidgetState.hovered, WidgetState.focused],
         create: (states) => PureButtonState(states: states),
       ),
+      _ContractCase(
+        description: 'PurePopoverState',
+        orderedStates: [WidgetState.hovered, WidgetState.pressed],
+        create: (states) => PurePopoverState(states: states, isOpen: true),
+      ),
     ];
 
     for (final c in cases) {
@@ -45,6 +50,14 @@ void main() {
       final state2 = PureButtonState(states: const {WidgetState.focused});
 
       expect(state1 == state2, isFalse);
+    });
+
+    test('PurePopoverState equality includes isOpen', () {
+      final open = PurePopoverState(states: const {WidgetState.hovered}, isOpen: true);
+      final closed = PurePopoverState(states: const {WidgetState.hovered}, isOpen: false);
+
+      expect(open == closed, isFalse);
+      expect(open, PurePopoverState(states: const {WidgetState.hovered}, isOpen: true));
     });
   });
 }

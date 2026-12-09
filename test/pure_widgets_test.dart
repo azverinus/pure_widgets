@@ -57,4 +57,8 @@ void main() {
     expect(resolveOverlayPlacement, isA<Function>());
     expect(clampOverlayPosition, isA<Function>());
   });
+
+  test('the barrel exports PurePopover, its state and the trigger merge scope', () {
+    expect(<Type>[PurePopover, PurePopoverState, MergePureButtonSemantics], hasLength(3));
+  });
 }
