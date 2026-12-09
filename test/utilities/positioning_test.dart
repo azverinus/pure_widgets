@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_widgets/src/overlay/positioning.dart';
@@ -370,7 +371,7 @@ void main() {
             positioning: OverlayPositionConfig(side: side, collisionPadding: const EdgeInsets.all(20)),
           );
           expect(constraints?.maxWidth, 360);
-          expect(constraints?.maxHeight, 300, reason: 'height stays uncapped');
+          expect(constraints?.maxHeight, 260, reason: 'height is capped to the padded bounds only');
         });
       }
 
@@ -637,7 +638,8 @@ void main() {
           ),
         );
 
-        expect(constraints?.maxHeight, 300);
+        // Shifting cannot fit a lateral panel taller than the padded bounds.
+        expect(constraints?.maxHeight, 260);
       });
 
       testWidgets('fits the same height in right-to-left layouts', (tester) async {
@@ -788,4 +790,320 @@ void main() {
     expect(find.text('right'), findsOneWidget);
     expect(tester.getTopLeft(find.text('right')), const Offset(150, 100));
   });
+
+  group('review 1 fixes', () {
+    testWidgets('a constrained lateral panel keeps the vertical collision padding clear', (tester) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 400,
+              height: 300,
+              child: OverlayPositioner(
+                targetRect: const Rect.fromLTWH(20, 100, 40, 40),
+                positioning: const OverlayPositionConfig(side: OverlaySide.right, collisionPadding: EdgeInsets.all(16)),
+                constrainToAvailableSpace: true,
+                // A scrollable list takes all the height it is offered.
+                child: SizedBox(
+                  key: const Key('panel'),
+                  width: 100,
+                  child: ListView(children: const [SizedBox(height: 2000)]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final rect = tester.getRect(find.byKey(const Key('panel')));
+      expect(rect.top, greaterThanOrEqualTo(16));
+      expect(rect.bottom, lessThanOrEqualTo(300 - 16), reason: 'bottom collision padding must stay clear');
+    });
+
+    test('an oversized overlay keeps its start edge on screen in RTL', () {
+      final placement = resolveOverlayPlacement(
+        targetRect: const Rect.fromLTWH(300, 100, 80, 20),
+        overlaySize: const Size(500, 50),
+        boundsSize: const Size(400, 400),
+        positioning: const OverlayPositionConfig(collisionPadding: EdgeInsets.all(8)),
+        textDirection: TextDirection.rtl,
+      );
+      expect(placement.offset.dx + 500, 392, reason: 'the right (start) edge is clipped: ${placement.offset}');
+      expect(placement.wasShifted, isTrue);
+    });
+
+    testWidgets('OverlayPositioner reports a new side that resolves to a zero offset', (tester) async {
+      final reports = <OverlayPlacement>[];
+      Widget build(OverlaySide side) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 400,
+            height: 400,
+            child: OverlayPositioner(
+              targetRect: const Rect.fromLTWH(0, 100, 50, 20),
+              positioning: OverlayPositionConfig(side: side),
+              onPlacementChanged: reports.add,
+              child: const SizedBox(width: 50, height: 100),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(build(OverlaySide.bottom));
+      await tester.pump();
+      expect(reports.single.side, OverlaySide.bottom);
+
+      // Top of a 100 px panel above an anchor at y=100 is offset (0, 0).
+      await tester.pumpWidget(build(OverlaySide.top));
+      await tester.pump();
+      await tester.pump();
+      expect(reports.last.side, OverlaySide.top, reason: 'onPlacementChanged never saw the top placement');
+    });
+
+    testWidgets('a placement that a second layout in the same frame undoes is not committed', (tester) async {
+      final reports = <OverlaySide>[];
+      final layout = ValueNotifier<bool>(false);
+      addTearDown(layout.dispose);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: layout,
+              builder: (context, twice, _) => _DoubleLayout(
+                twice: twice,
+                child: OverlayPositioner(
+                  targetRect: const Rect.fromLTWH(0, 100, 50, 20),
+                  onPlacementChanged: (placement) => reports.add(placement.side),
+                  child: Builder(
+                    builder: (context) => SizedBox(
+                      width: 50,
+                      height: 100,
+                      child: Text(OverlayPlacement.of(context).side.name, textDirection: TextDirection.ltr),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(reports, [OverlaySide.bottom]);
+
+      // First layout in a short box flips to the top, the second in the full
+      // box resolves back to the committed bottom placement.
+      layout.value = true;
+      await tester.pump();
+      await tester.pump();
+      expect(reports, [OverlaySide.bottom]);
+      expect(find.text('bottom'), findsOneWidget);
+    });
+
+    testWidgets('OverlayPlacement.of outside a positioner throws a FlutterError', (tester) async {
+      late BuildContext context;
+      await tester.pumpWidget(
+        Builder(
+          builder: (value) {
+            context = value;
+            return const SizedBox();
+          },
+        ),
+      );
+      expect(() => OverlayPlacement.of(context), throwsFlutterError);
+      expect(OverlayPlacement.maybeOf(context), isNull);
+    });
+  });
+
+  group('logical sides', () {
+    const anchor = Rect.fromLTWH(100, 100, 50, 30);
+    const overlaySize = Size(80, 40);
+    const boundsSize = Size(400, 300);
+
+    OverlayPlacement resolve(OverlaySide side, TextDirection direction, {Rect target = anchor}) =>
+        resolveOverlayPlacement(
+          targetRect: target,
+          overlaySize: overlaySize,
+          boundsSize: boundsSize,
+          positioning: OverlayPositionConfig(side: side),
+          textDirection: direction,
+        );
+
+    test('start and end resolve to physical sides by reading direction', () {
+      expect(resolve(OverlaySide.end, TextDirection.ltr).side, OverlaySide.right);
+      expect(resolve(OverlaySide.end, TextDirection.ltr).offset, const Offset(150, 100));
+      expect(resolve(OverlaySide.end, TextDirection.rtl).side, OverlaySide.left);
+      expect(resolve(OverlaySide.end, TextDirection.rtl).offset, const Offset(20, 100));
+      expect(resolve(OverlaySide.start, TextDirection.ltr).side, OverlaySide.left);
+      expect(resolve(OverlaySide.start, TextDirection.rtl).side, OverlaySide.right);
+    });
+
+    test('a logical side flips to the opposite physical side', () {
+      final placement = resolve(OverlaySide.end, TextDirection.ltr, target: const Rect.fromLTWH(340, 100, 50, 30));
+      expect(placement.side, OverlaySide.left);
+      expect(placement.wasFlipped, isTrue);
+    });
+
+    testWidgets('OverlayPositioner exposes the physical side from the first frame', (tester) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.rtl,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 400,
+              height: 300,
+              child: OverlayPositioner(
+                targetRect: anchor,
+                positioning: const OverlayPositionConfig(side: OverlaySide.end),
+                child: Builder(
+                  builder: (context) =>
+                      SizedBox(width: 80, height: 40, child: Text(OverlayPlacement.of(context).side.name)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('left'), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(Text)), const Offset(20, 100));
+    });
+
+    testWidgets('constrainToAvailableSpace treats logical sides as lateral', (tester) async {
+      BoxConstraints? constraints;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 400,
+              height: 300,
+              child: OverlayPositioner(
+                targetRect: anchor,
+                positioning: const OverlayPositionConfig(side: OverlaySide.start, collisionPadding: EdgeInsets.all(20)),
+                constrainToAvailableSpace: true,
+                child: LayoutBuilder(
+                  builder: (context, value) {
+                    constraints = value;
+                    return const SizedBox(width: 80, height: 40);
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(constraints?.maxHeight, 260);
+    });
+  });
+
+  group('isResolved', () {
+    test('placements from resolveOverlayPlacement are resolved', () {
+      final placement = resolveOverlayPlacement(
+        targetRect: const Rect.fromLTWH(100, 100, 50, 30),
+        overlaySize: const Size(80, 40),
+        boundsSize: const Size(400, 300),
+        positioning: const OverlayPositionConfig(),
+        textDirection: TextDirection.ltr,
+      );
+      expect(placement.isResolved, isTrue);
+    });
+
+    testWidgets('descendants see an unresolved placement until layout resolves it', (tester) async {
+      final seen = <bool>[];
+      Widget build(OverlaySide side) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 400,
+            height: 300,
+            child: OverlayPositioner(
+              targetRect: const Rect.fromLTWH(100, 100, 50, 30),
+              positioning: OverlayPositionConfig(side: side),
+              child: Builder(
+                builder: (context) {
+                  seen.add(OverlayPlacement.of(context).isResolved);
+                  return const SizedBox(width: 80, height: 40);
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(build(OverlaySide.bottom));
+      expect(seen, [false]);
+      await tester.pump();
+      expect(seen, [false, true]);
+
+      // A new side starts unresolved again.
+      await tester.pumpWidget(build(OverlaySide.top));
+      await tester.pump();
+      expect(seen, [false, true, false, true]);
+    });
+
+    test('isResolved takes part in equality', () {
+      const a = OverlayPlacement(
+        side: OverlaySide.bottom,
+        alignment: OverlayAlignment.start,
+        offset: Offset.zero,
+        wasFlipped: false,
+        wasShifted: false,
+      );
+      const b = OverlayPlacement(
+        side: OverlaySide.bottom,
+        alignment: OverlayAlignment.start,
+        offset: Offset.zero,
+        wasFlipped: false,
+        wasShifted: false,
+        isResolved: false,
+      );
+      expect(a.isResolved, isTrue);
+      expect(a, isNot(b));
+      expect(a.hashCode, isNot(b.hashCode));
+    });
+  });
+}
+
+/// Lays its child out twice per frame while [twice] is true: first in a box
+/// too short for a panel below the anchor, then in the full box.
+class _DoubleLayout extends SingleChildRenderObjectWidget {
+  const _DoubleLayout({required this.twice, required super.child});
+
+  final bool twice;
+
+  @override
+  _RenderDoubleLayout createRenderObject(BuildContext context) => _RenderDoubleLayout(twice);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderDoubleLayout renderObject) => renderObject.twice = twice;
+}
+
+class _RenderDoubleLayout extends RenderProxyBox {
+  _RenderDoubleLayout(this._twice);
+
+  bool _twice;
+
+  bool get twice => _twice;
+
+  set twice(bool value) {
+    if (value != _twice) {
+      _twice = value;
+      markNeedsLayout();
+    }
+  }
+
+  @override
+  void performLayout() {
+    const full = BoxConstraints.tightFor(width: 400, height: 400);
+    if (_twice) {
+      child!.layout(const BoxConstraints.tightFor(width: 400, height: 200));
+    }
+    child!.layout(full);
+    size = full.biggest;
+  }
 }

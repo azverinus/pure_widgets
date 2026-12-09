@@ -312,4 +312,98 @@ void main() {
       handle.dispose();
     });
   });
+
+  group('OverlayItem hover and other focus owners', () {
+    Future<TestGesture> mouse(WidgetTester tester) async {
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: const Offset(1, 1));
+      addTearDown(gesture.removePointer);
+      await tester.pump();
+
+      return gesture;
+    }
+
+    testWidgets('moving the pointer over an item keeps focus in a text field of the same panel', (tester) async {
+      final field = FocusNode();
+      addTearDown(field.dispose);
+      await _open(
+        tester,
+        _column([
+          TextField(focusNode: field),
+          const _Item(value: 'a', child: Text('Apple')),
+          const _Item(value: 'b', child: Text('Banana')),
+        ]),
+      );
+      field.requestFocus();
+      await tester.pumpAndSettle();
+
+      final gesture = await mouse(tester);
+      expect(field.hasPrimaryFocus, isTrue);
+      await gesture.moveTo(tester.getCenter(find.text('Banana')));
+      await tester.pumpAndSettle();
+
+      expect(field.hasPrimaryFocus, isTrue, reason: 'hover took focus from the filter field');
+    });
+
+    testWidgets('hovering a submenu item focuses it while focus is on the parent panel', (tester) async {
+      final sub = MenuController();
+      await _open(
+        tester,
+        _column([
+          const _Item(value: 'a', child: Text('A')),
+          RawMenuAnchor(
+            controller: sub,
+            overlayBuilder: (context, info) => AnchoredOverlay(
+              info: info,
+              positioning: const OverlayPositionConfig(side: OverlaySide.right),
+              child: OverlayTypeahead(
+                child: _column([
+                  const _Item(value: 's1', child: Text('S1')),
+                  const _Item(value: 's2', child: Text('S2')),
+                ]),
+              ),
+            ),
+            child: const _Item(value: 'sub', child: Text('Sub')),
+          ),
+        ]),
+      );
+      final gesture = await mouse(tester);
+      await gesture.moveTo(tester.getCenter(find.text('Sub')));
+      await tester.pumpAndSettle();
+      expect(_focused(tester, 'Sub'), isTrue);
+
+      // The submenu opens (as after a hover delay) and takes focus; the pointer
+      // keeps moving on the trigger, which takes focus back to the parent panel.
+      sub.open();
+      await tester.pumpAndSettle();
+      await gesture.moveTo(tester.getCenter(find.text('Sub')) + const Offset(2, 0));
+      await tester.pumpAndSettle();
+      expect(_focused(tester, 'Sub'), isTrue);
+
+      await gesture.moveTo(tester.getCenter(find.text('S2')));
+      await tester.pumpAndSettle();
+      expect(_focused(tester, 'S2'), isTrue, reason: 'the hovered submenu item did not take focus');
+    });
+
+    testWidgets('a child-only item exposes its mapped state to the child', (tester) async {
+      _ItemState? seen;
+      await _open(
+        tester,
+        _column([
+          _Item(
+            value: 'a',
+            selected: true,
+            child: Builder(
+              builder: (context) {
+                seen = PureState.maybeOf<_ItemState>(context);
+
+                return const Text('Apple');
+              },
+            ),
+          ),
+        ]),
+      );
+      expect(seen?.states, contains(WidgetState.selected));
+    });
+  });
 }

@@ -15,6 +15,20 @@ enum OverlaySide {
 
   /// Place the overlay to the left of the anchor.
   left,
+
+  /// Place the overlay beside the anchor's logical start edge: left in
+  /// left-to-right text, right in right-to-left text.
+  ///
+  /// Resolved through [TextDirection]; [OverlayPlacement.side] reports the
+  /// physical side.
+  start,
+
+  /// Place the overlay beside the anchor's logical end edge: right in
+  /// left-to-right text, left in right-to-left text.
+  ///
+  /// Resolved through [TextDirection]; [OverlayPlacement.side] reports the
+  /// physical side.
+  end,
 }
 
 /// The cross-axis alignment of an overlay relative to its anchor.
@@ -54,7 +68,8 @@ class OverlayPositionConfig {
   /// The overlay's cross-axis alignment relative to the anchor.
   ///
   /// For top and bottom placements, start and end follow [TextDirection].
-  /// For left and right placements, start is top and end is bottom.
+  /// For left, right, start and end placements, start is top and end is
+  /// bottom.
   final OverlayAlignment alignment;
 
   /// Distance between the anchor and overlay along the main axis.
@@ -130,19 +145,21 @@ class OverlayPositionConfig {
   );
 }
 
-/// The resolved overlay placement after collision handling.
+/// The overlay placement after collision handling.
 @immutable
 class OverlayPlacement {
-  /// Creates a resolved placement.
+  /// Creates a placement.
   const OverlayPlacement({
     required this.side,
     required this.alignment,
     required this.offset,
     required this.wasFlipped,
     required this.wasShifted,
+    this.isResolved = true,
   });
 
-  /// The side on which the overlay was ultimately placed.
+  /// The physical side on which the overlay was ultimately placed: top,
+  /// right, bottom or left, never [OverlaySide.start] or [OverlaySide.end].
   final OverlaySide side;
 
   /// The requested cross-axis alignment.
@@ -157,17 +174,35 @@ class OverlayPlacement {
   /// Whether collision handling shifted the overlay within the viewport.
   final bool wasShifted;
 
+  /// Whether layout produced this placement.
+  ///
+  /// False for the placement [OverlayPositioner] exposes before its first
+  /// layout, and again after its requested side or alignment changes: [side]
+  /// is then the requested physical side and [offset] is [Offset.zero].
+  /// Descendants that animate from the side can wait for a resolved placement
+  /// instead of starting from a guess.
+  final bool isResolved;
+
   /// Returns the resolved placement that most tightly encloses [context].
   ///
   /// Placement resolves during layout, after descendants have built. On the
   /// first frame, and on the frame a flip or shift first happens, descendants
   /// see the previous placement (initially the requested side) and rebuild
-  /// one frame later with the resolved one.
+  /// one frame later with the resolved one; [isResolved] tells them apart.
+  ///
+  /// Throws a [FlutterError] when [context] is not inside an
+  /// [OverlayPositioner]; use [maybeOf] where that is expected.
   static OverlayPlacement of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<OverlayPlacementScope>();
-    assert(scope != null, 'OverlayPlacement.of() called outside an overlay.');
+    if (scope == null) {
+      throw FlutterError.fromParts([
+        ErrorSummary('OverlayPlacement.of() called outside an overlay.'),
+        ErrorDescription('No OverlayPositioner encloses the given context.'),
+        ErrorHint('Use OverlayPlacement.maybeOf() where the context may be outside an overlay.'),
+      ]);
+    }
 
-    return scope!.placement;
+    return scope.placement;
   }
 
   /// Returns the nearest resolved placement, if one exists.
@@ -182,10 +217,11 @@ class OverlayPlacement {
           alignment == other.alignment &&
           offset == other.offset &&
           wasFlipped == other.wasFlipped &&
-          wasShifted == other.wasShifted;
+          wasShifted == other.wasShifted &&
+          isResolved == other.isResolved;
 
   @override
-  int get hashCode => Object.hash(side, alignment, offset, wasFlipped, wasShifted);
+  int get hashCode => Object.hash(side, alignment, offset, wasFlipped, wasShifted, isResolved);
 }
 
 /// Internal inherited bridge used by overlay adapters that do their own
@@ -239,9 +275,10 @@ class OverlayPositioner extends StatefulWidget {
   /// otherwise it flips. If neither side has
   /// [OverlayPositionConfig.minimumAvailableHeight] of room, the
   /// collision-padded overlay height is used instead so the panel remains
-  /// usable; it may then overlap the anchor. Left and right placements keep the
-  /// full overlay height, because shifting already keeps them beside the
-  /// anchor.
+  /// usable; it may then overlap the anchor. Placements beside the anchor
+  /// (left, right, start, end) are laid out no taller than the overlay height,
+  /// less the vertical [OverlayPositionConfig.collisionPadding] when collisions
+  /// are avoided, because shifting already keeps them beside the anchor.
   ///
   /// Width: when true with collision avoidance, every placement is also laid
   /// out no wider than the collision-padded overlay width, because shifting
@@ -265,29 +302,43 @@ class OverlayPositioner extends StatefulWidget {
 }
 
 class _OverlayPositionerState extends State<OverlayPositioner> {
-  late OverlayPlacement _placement = _initialPlacement(widget.positioning);
+  /// The placement descendants see; null until the first build, and again
+  /// after the requested side or alignment changes.
+  OverlayPlacement? _placement;
   OverlayPlacement? _pendingPlacement;
   bool _hasReportedPlacement = false;
 
-  static OverlayPlacement _initialPlacement(OverlayPositionConfig config) => OverlayPlacement(
-    side: config.side,
-    alignment: config.alignment,
-    offset: Offset.zero,
-    wasFlipped: false,
-    wasShifted: false,
-  );
+  static OverlayPlacement _initialPlacement(OverlayPositionConfig config, TextDirection textDirection) =>
+      OverlayPlacement(
+        side: _physicalSide(config.side, textDirection),
+        alignment: config.alignment,
+        offset: Offset.zero,
+        wasFlipped: false,
+        wasShifted: false,
+        isResolved: false,
+      );
 
   @override
   void didUpdateWidget(covariant OverlayPositioner oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.positioning.side != oldWidget.positioning.side ||
         widget.positioning.alignment != oldWidget.positioning.alignment) {
-      _placement = _initialPlacement(widget.positioning);
+      // Start over: the next layout reports the new placement even when it
+      // lands on an offset or side seen before.
+      _placement = null;
+      _pendingPlacement = null;
+      _hasReportedPlacement = false;
     }
   }
 
   void _reportPlacement(OverlayPlacement placement) {
-    if ((_hasReportedPlacement && placement == _placement) || placement == _pendingPlacement) {
+    if (_hasReportedPlacement && placement == _placement) {
+      // A later layout in the same frame came back to the committed
+      // placement: drop whatever an earlier one queued.
+      _pendingPlacement = null;
+      return;
+    }
+    if (placement == _pendingPlacement) {
       return;
     }
     _pendingPlacement = placement;
@@ -314,16 +365,21 @@ class _OverlayPositionerState extends State<OverlayPositioner> {
   }
 
   @override
-  Widget build(BuildContext context) => CustomSingleChildLayout(
-    delegate: _OverlayPositionerDelegate(
-      targetRect: widget.targetRect,
-      positioning: widget.positioning,
-      constrainToAvailableSpace: widget.constrainToAvailableSpace,
-      textDirection: Directionality.of(context),
-      onPlacement: _reportPlacement,
-    ),
-    child: OverlayPlacementScope(placement: _placement, child: widget.child),
-  );
+  Widget build(BuildContext context) {
+    final textDirection = Directionality.of(context);
+    final placement = _placement ??= _initialPlacement(widget.positioning, textDirection);
+
+    return CustomSingleChildLayout(
+      delegate: _OverlayPositionerDelegate(
+        targetRect: widget.targetRect,
+        positioning: widget.positioning,
+        constrainToAvailableSpace: widget.constrainToAvailableSpace,
+        textDirection: textDirection,
+        onPlacement: _reportPlacement,
+      ),
+      child: OverlayPlacementScope(placement: placement, child: widget.child),
+    );
+  }
 }
 
 class _OverlayPositionerDelegate extends SingleChildLayoutDelegate {
@@ -352,12 +408,11 @@ class _OverlayPositionerDelegate extends SingleChildLayoutDelegate {
     if (positioning.avoidCollisions) {
       // Shifting cannot fit a child wider than the collision-padded viewport.
       // Bound the layout itself so scrollable content can honor those edges.
+      // Shifting cannot fit a panel taller than the padded bounds either, on
+      // any side.
       loose = loose.copyWith(
         maxWidth: math.max(0, loose.maxWidth - positioning.collisionPadding.horizontal),
-        maxHeight: switch (positioning.side) {
-          OverlaySide.top || OverlaySide.bottom => math.max(0, loose.maxHeight - positioning.collisionPadding.vertical),
-          OverlaySide.left || OverlaySide.right => loose.maxHeight,
-        },
+        maxHeight: math.max(0, loose.maxHeight - positioning.collisionPadding.vertical),
       );
     }
     final available = _availableHeight(targetRect, boundsHeight, positioning);
@@ -393,7 +448,7 @@ class _OverlayPositionerDelegate extends SingleChildLayoutDelegate {
 }
 
 /// The tallest an overlay can be above or below [targetRect] without leaving
-/// the space beside it, or infinity for a left or right placement.
+/// the space beside it, or infinity for a placement beside it.
 ///
 /// Measured like [resolveOverlayPlacement] places the overlay: past
 /// [OverlayPositionConfig.sideOffset] and inside
@@ -408,13 +463,16 @@ double _availableHeight(Rect targetRect, double boundsHeight, OverlayPositionCon
   final available = switch (positioning.side) {
     OverlaySide.bottom => positioning.avoidCollisions ? math.max(below, above) : below,
     OverlaySide.top => positioning.avoidCollisions ? math.max(above, below) : above,
-    OverlaySide.left || OverlaySide.right => double.infinity,
+    OverlaySide.left || OverlaySide.right || OverlaySide.start || OverlaySide.end => double.infinity,
   };
 
   return math.max(0, available);
 }
 
 /// Resolves an anchored overlay position, including collision flip and shift.
+///
+/// [OverlaySide.start] and [OverlaySide.end] resolve to a physical side
+/// through [textDirection]; the result's side is always physical.
 OverlayPlacement resolveOverlayPlacement({
   required Rect targetRect,
   required Size overlaySize,
@@ -422,8 +480,9 @@ OverlayPlacement resolveOverlayPlacement({
   required OverlayPositionConfig positioning,
   required TextDirection textDirection,
 }) {
+  final preferredSide = _physicalSide(positioning.side, textDirection);
   final preferredOffset = _positionForSide(
-    side: positioning.side,
+    side: preferredSide,
     alignment: positioning.alignment,
     targetRect: targetRect,
     overlaySize: overlaySize,
@@ -434,7 +493,7 @@ OverlayPlacement resolveOverlayPlacement({
 
   if (!positioning.avoidCollisions) {
     return OverlayPlacement(
-      side: positioning.side,
+      side: preferredSide,
       alignment: positioning.alignment,
       offset: preferredOffset,
       wasFlipped: false,
@@ -442,8 +501,8 @@ OverlayPlacement resolveOverlayPlacement({
     );
   }
 
-  final bounds = _collisionBounds(boundsSize, overlaySize, positioning.collisionPadding);
-  final oppositeSide = _opposite(positioning.side);
+  final bounds = _collisionBounds(boundsSize, overlaySize, positioning.collisionPadding, textDirection);
+  final oppositeSide = _opposite(preferredSide);
   final oppositeOffset = _positionForSide(
     side: oppositeSide,
     alignment: positioning.alignment,
@@ -453,10 +512,10 @@ OverlayPlacement resolveOverlayPlacement({
     alignmentOffset: positioning.alignmentOffset,
     textDirection: textDirection,
   );
-  final preferredOverflow = _mainAxisOverflow(positioning.side, preferredOffset, bounds);
+  final preferredOverflow = _mainAxisOverflow(preferredSide, preferredOffset, bounds);
   final oppositeOverflow = _mainAxisOverflow(oppositeSide, oppositeOffset, bounds);
   final shouldFlip = preferredOverflow > 0 && oppositeOverflow < preferredOverflow;
-  final resolvedSide = shouldFlip ? oppositeSide : positioning.side;
+  final resolvedSide = shouldFlip ? oppositeSide : preferredSide;
   final unshiftedOffset = shouldFlip ? oppositeOffset : preferredOffset;
   final shiftedOffset = Offset(
     unshiftedOffset.dx.clamp(bounds.minX, bounds.maxX),
@@ -472,6 +531,14 @@ OverlayPlacement resolveOverlayPlacement({
   );
 }
 
+/// Maps [OverlaySide.start] and [OverlaySide.end] to left or right.
+OverlaySide _physicalSide(OverlaySide side, TextDirection textDirection) => switch (side) {
+  OverlaySide.start => textDirection == TextDirection.ltr ? OverlaySide.left : OverlaySide.right,
+  OverlaySide.end => textDirection == TextDirection.ltr ? OverlaySide.right : OverlaySide.left,
+  _ => side,
+};
+
+/// Only called with physical sides, after [_physicalSide].
 Offset _positionForSide({
   required OverlaySide side,
   required OverlayAlignment alignment,
@@ -491,7 +558,9 @@ Offset _positionForSide({
     OverlaySide.top => Offset(crossPosition, targetRect.top - overlaySize.height - sideOffset),
     OverlaySide.right => Offset(targetRect.right + sideOffset, crossPosition),
     OverlaySide.bottom => Offset(crossPosition, targetRect.bottom + sideOffset),
-    OverlaySide.left => Offset(targetRect.left - overlaySize.width - sideOffset, crossPosition),
+    OverlaySide.left ||
+    OverlaySide.start ||
+    OverlaySide.end => Offset(targetRect.left - overlaySize.width - sideOffset, crossPosition),
   };
 }
 
@@ -523,19 +592,33 @@ OverlaySide _opposite(OverlaySide side) => switch (side) {
   OverlaySide.right => OverlaySide.left,
   OverlaySide.bottom => OverlaySide.top,
   OverlaySide.left => OverlaySide.right,
+  OverlaySide.start => OverlaySide.end,
+  OverlaySide.end => OverlaySide.start,
 };
 
 ({double minX, double maxX, double minY, double maxY}) _collisionBounds(
   Size boundsSize,
   Size overlaySize,
   EdgeInsets padding,
+  TextDirection textDirection,
 ) {
-  final minX = padding.left;
   final minY = padding.top;
+  final maxX = boundsSize.width - padding.right - overlaySize.width;
+  // An overlay wider than the padded bounds cannot fit: pin its start edge,
+  // so the start of left-to-right or right-to-left content stays visible.
+  if (maxX < padding.left && textDirection == TextDirection.rtl) {
+    return (
+      minX: maxX,
+      maxX: maxX,
+      minY: minY,
+      maxY: math.max(minY, boundsSize.height - padding.bottom - overlaySize.height),
+    );
+  }
+  final minX = padding.left;
 
   return (
     minX: minX,
-    maxX: math.max(minX, boundsSize.width - padding.right - overlaySize.width),
+    maxX: math.max(minX, maxX),
     minY: minY,
     maxY: math.max(minY, boundsSize.height - padding.bottom - overlaySize.height),
   );
@@ -549,7 +632,7 @@ double _mainAxisOverflow(
   OverlaySide.top => math.max(0, bounds.minY - offset.dy),
   OverlaySide.right => math.max(0, offset.dx - bounds.maxX),
   OverlaySide.bottom => math.max(0, offset.dy - bounds.maxY),
-  OverlaySide.left => math.max(0, bounds.minX - offset.dx),
+  OverlaySide.left || OverlaySide.start || OverlaySide.end => math.max(0, bounds.minX - offset.dx),
 };
 
 /// Clamps an overlay's top-left position to its available layout bounds.

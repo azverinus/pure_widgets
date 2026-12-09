@@ -29,7 +29,6 @@ class _ControlState extends State<_Control> with WidgetStatesMixin<_Control> {
   @override
   void didUpdateWidget(_Control oldWidget) {
     super.didUpdateWidget(oldWidget);
-    syncWidgetStates();
     releasePressWhenDisabled(disabled: () => !widget.enabled, onPressChange: widget.onPressChange);
   }
 

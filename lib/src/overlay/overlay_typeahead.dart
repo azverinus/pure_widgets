@@ -21,13 +21,20 @@ class _TypeaheadEntry {
 /// through the items sharing it. Items register through [TypeaheadItem]; the
 /// menu and select panels install this widget around their content.
 ///
-/// Place it inside the panel's `AnchoredOverlay`. Only keys that nothing in
-/// the focus tree handled take part, so shortcuts, Space, Enter and arrow keys
-/// keep their meaning, and so do chords with Control, Meta or Alt (AltGr
-/// characters still type). Keys typed into a text field in the panel are left
-/// to the field, and items of a nested panel stay out of this one. Space
-/// always activates the focused item, so a label is matched by the part
-/// before its first space.
+/// Place it inside the panel's `AnchoredOverlay`. Only keys typed while focus
+/// is inside [child] take part, and only those that nothing in the focus tree
+/// handled, so shortcuts, Enter and arrow keys keep their meaning, and so do
+/// chords with Control, Meta or Alt (AltGr characters still type). Keys typed
+/// into a text field in the panel are left to the field, and items of a nested
+/// panel stay out of this one.
+///
+/// Space extends a search that is under way, so "new f" reaches "New Folder";
+/// with no search under way, or once it has timed out, Space activates the
+/// focused item as usual.
+///
+/// Only items that are built take part: an item a lazy list has not built yet
+/// is not registered, so typing cannot reach it until it scrolls into the
+/// built range.
 class OverlayTypeahead extends StatefulWidget {
   /// Creates a typeahead container around a panel subtree.
   const OverlayTypeahead({required this.child, super.key, this.timeout = const Duration(seconds: 1)});
@@ -44,6 +51,9 @@ class OverlayTypeahead extends StatefulWidget {
 
 class _OverlayTypeaheadState extends State<OverlayTypeahead> {
   final Set<_TypeaheadEntry> _entries = {};
+  // Has focus while focus is anywhere in the child: typing on an unrelated
+  // widget in the same scope is not this typeahead's.
+  final FocusNode _subtree = FocusNode(debugLabel: 'OverlayTypeahead', canRequestFocus: false, skipTraversal: true);
   Timer? _resetTimer;
   String _buffer = '';
 
@@ -60,26 +70,61 @@ class _OverlayTypeaheadState extends State<OverlayTypeahead> {
     // Late: only keys the focus tree left unhandled reach typeahead, so a
     // shortcut or an item's own key binding always wins.
     FocusManager.instance.addLateKeyEventHandler(_handleKey);
+    // Early: Space during a search must reach typeahead before the focused
+    // item's activation binding.
+    FocusManager.instance.addEarlyKeyEventHandler(_handleSpace);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeLateKeyEventHandler(_handleKey);
+    FocusManager.instance.removeEarlyKeyEventHandler(_handleSpace);
     _resetTimer?.cancel();
+    _subtree.dispose();
     super.dispose();
   }
 
-  KeyEventResult _handleKey(KeyEvent event) {
-    if (event is KeyUpEvent || !mounted) {
-      return KeyEventResult.ignored;
-    }
-    // Only when focus sits directly in this panel's scope (a nested panel has
-    // its own scope and its own typeahead), and not in a text field there.
+  /// Whether a key typed now belongs to this typeahead: focus is inside
+  /// [OverlayTypeahead.child] or on a node that encloses it (such as the
+  /// panel's container), directly in this panel's scope (a nested panel has
+  /// its own scope and its own typeahead), and not in a text field.
+  bool get _ownsFocus {
     final primary = FocusManager.instance.primaryFocus;
-    if (primary == null || primary.nearestScope != _scope) {
+    if (!mounted || primary == null || primary.nearestScope != _scope) {
+      return false;
+    }
+    if (!_subtree.hasFocus && !_subtree.ancestors.contains(primary)) {
+      return false;
+    }
+
+    return primary.context?.findAncestorStateOfType<EditableTextState>() == null;
+  }
+
+  void _restartTimer() {
+    _resetTimer?.cancel();
+    _resetTimer = Timer(widget.timeout, () => _buffer = '');
+  }
+
+  KeyEventResult _handleSpace(KeyEvent event) {
+    if (_buffer.isEmpty || event is KeyUpEvent || event.logicalKey != LogicalKeyboardKey.space || !_ownsFocus) {
       return KeyEventResult.ignored;
     }
-    if (primary.context?.findAncestorStateOfType<EditableTextState>() != null) {
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isMetaPressed || keyboard.isControlPressed || keyboard.isAltPressed || keyboard.isShiftPressed) {
+      return KeyEventResult.ignored;
+    }
+    // A held Space neither activates nor grows the search.
+    if (event is KeyDownEvent) {
+      _restartTimer();
+      _buffer += ' ';
+      _moveTo(_buffer, restart: false);
+    }
+
+    return KeyEventResult.handled;
+  }
+
+  KeyEventResult _handleKey(KeyEvent event) {
+    if (event is KeyUpEvent || !_ownsFocus) {
       return KeyEventResult.ignored;
     }
     final character = event.character;
@@ -94,8 +139,7 @@ class _OverlayTypeaheadState extends State<OverlayTypeahead> {
     }
 
     final typed = character.toLowerCase();
-    _resetTimer?.cancel();
-    _resetTimer = Timer(widget.timeout, () => _buffer = '');
+    _restartTimer();
 
     // Same-letter repetition cycles instead of narrowing ("ccc" walks the
     // c-items rather than looking for a literal "ccc").
@@ -147,7 +191,11 @@ class _OverlayTypeaheadState extends State<OverlayTypeahead> {
   }
 
   @override
-  Widget build(BuildContext context) => _TypeaheadRegistry(state: this, child: widget.child);
+  Widget build(BuildContext context) => Focus(
+    focusNode: _subtree,
+    includeSemantics: false,
+    child: _TypeaheadRegistry(state: this, child: widget.child),
+  );
 }
 
 class _TypeaheadRegistry extends InheritedWidget {

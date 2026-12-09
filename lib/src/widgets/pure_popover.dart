@@ -258,8 +258,10 @@ class PurePopover extends StatefulWidget {
   /// Semantics label for the trigger.
   ///
   /// When non-null, replaces the text of the trigger's descendants while
-  /// keeping its focus and tap semantics. Ignored when [openOnTap] is false:
-  /// the caller's control owns its label.
+  /// keeping its focus and tap semantics. A control nested in the trigger is
+  /// then unreachable to assistive technologies; leave it null there and
+  /// label the content instead. Ignored when [openOnTap] is false: the
+  /// caller's control owns its label.
   final String? semanticLabel;
 
   /// Whether to hide the popover trigger subtree from accessibility.
@@ -415,7 +417,13 @@ class _PurePopoverState extends State<PurePopover> with WidgetStatesMixin<PurePo
     );
 
     Widget trigger = GestureDetector(
-      onTapDown: (_) => updatePressState(true, null),
+      onTapDown: (_) {
+        // The pointer takes over the press: a keyboard flash still running
+        // must not release it.
+        _keyboardPressTimer?.cancel();
+        _keyboardPressTimer = null;
+        updatePressState(true, null);
+      },
       onTapUp: (_) => updatePressState(false, null),
       onTapCancel: () => updatePressState(false, null),
       onTap: _activate,

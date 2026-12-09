@@ -70,22 +70,25 @@ abstract class OverlayItem<T, S extends PureState> extends StatelessWidget {
         enabled: effectiveEnabled,
         focusNode: focusNode,
         semanticLabel: semanticLabel,
-        builder: builder == null
-            ? null
-            : (context, buttonState, child) {
-                final effectiveStates = <WidgetState>{...buttonState.states};
-                if (isSelected == true || isChecked == true) {
-                  effectiveStates.add(WidgetState.selected);
-                }
+        builder: (context, buttonState, child) {
+          final effectiveStates = <WidgetState>{...buttonState.states};
+          if (isSelected == true || isChecked == true) {
+            effectiveStates.add(WidgetState.selected);
+          }
 
-                // Install a PureStateScope<S> for the mapped item state so the
-                // builder honors the public invariant: every ValueWidgetBuilder<S>
-                // receives a context containing a matching PureStateScope<S>,
-                // making S.of(context) and S.controllerOf(context) resolve to the
-                // item state without leaking the internal PureButton scope.
-                // Mirrors how the PureSelect trigger scopes PureSelectState.
-                return PureStateScopeBuilder<S>(value: mapStates(effectiveStates), builder: builder, child: child);
-              },
+          // Install a PureStateScope<S> for the mapped item state, with or
+          // without a builder, so S.of(context) and S.controllerOf(context)
+          // in the builder or in a child-only item resolve to the item state
+          // without leaking the internal PureButton scope. Mirrors how the
+          // PureSelect trigger scopes PureSelectState.
+          final itemBuilder = builder;
+
+          return PureStateScopeBuilder<S>(
+            value: mapStates(effectiveStates),
+            builder: itemBuilder,
+            child: itemBuilder == null ? child ?? const SizedBox.shrink() : child,
+          );
+        },
         child: child,
       );
       final button = Listener(

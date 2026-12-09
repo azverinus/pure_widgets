@@ -42,7 +42,10 @@ class PureButtonState extends PureState {
 /// stays usable from the keyboard. A held key repeats [onPressed] (as Material
 /// buttons do) but fires the [onLongPress] fallback once per key press. The
 /// fallback is keyboard-only: assistive technologies get the long-press
-/// semantics action, as with Material buttons.
+/// semantics action, as with Material buttons. The same holds for Select and
+/// Game Button A, which `WidgetsApp` binds to activation.
+///
+/// One of [child] or [builder] is required.
 ///
 /// See also:
 /// - [GestureDetector], for direct gesture handling without button semantics.
@@ -67,7 +70,7 @@ class PureButton extends StatefulWidget {
     this.semanticLabel,
     this.semanticHint,
     this.excludeSemantics = false,
-  });
+  }) : assert(child != null || builder != null, 'Either child or builder must be provided');
 
   /// The button content.
   final Widget? child;
@@ -120,7 +123,10 @@ class PureButton extends StatefulWidget {
 
   /// Semantic label for the button.
   ///
-  /// When non-null, replaces descendant text semantics.
+  /// When non-null, replaces all descendant semantics: the text of [child],
+  /// and also any control nested in it, which assistive technologies then
+  /// cannot reach. Leave it null on a button that contains another control
+  /// (a chip with a remove button) and label the content instead.
   final String? semanticLabel;
 
   /// Additional context announced with the button's accessible name.
@@ -142,6 +148,9 @@ class PureButton extends StatefulWidget {
 class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButton>, FocusNodeMixin<PureButton> {
   Timer? _keyboardPressTimer;
   bool _tapCancelPending = false;
+  // A long press the recognizer accepted and has not ended yet. Its
+  // callbacks stay wired until it ends, even if onLongPress goes away.
+  bool _longPressActive = false;
 
   bool get _hasPressAction => widget.onPressed != null;
 
@@ -224,6 +233,8 @@ class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButt
     if (widget.focusOnPress) {
       requestEffectiveFocus();
     }
+    // A keyboard flash still running would clear this press under the finger.
+    _cleanupKeyboardTimer();
     updatePressState(true, widget.onPressChange);
   }
 
@@ -254,7 +265,35 @@ class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButt
 
   void _onLongPressStart(LongPressStartDetails details) {
     _tapCancelPending = false;
+    _longPressActive = true;
+    _cleanupKeyboardTimer();
     updatePressState(true, widget.onPressChange);
+  }
+
+  void _onLongPressEnd() {
+    _endLongPress();
+    _onPressEnd();
+  }
+
+  void _endLongPress() {
+    if (!_longPressActive) {
+      return;
+    }
+    _longPressActive = false;
+    if (mounted) {
+      // Drops the long-press recognizer if onLongPress went away meanwhile.
+      setState(() {});
+    }
+  }
+
+  // An accepted long press gets no callback when the pointer is cancelled
+  // (the system took the touch): release the press here.
+  void _onPointerCancel(PointerCancelEvent event) {
+    _tapCancelPending = false;
+    _endLongPress();
+    if (_keyboardPressTimer == null) {
+      _onPressEnd();
+    }
   }
 
   @override
@@ -273,6 +312,7 @@ class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButt
 
       if (!_isInteractive) {
         _cleanupKeyboardTimer();
+        _longPressActive = false;
         releasePressWhenDisabled(disabled: () => !_isInteractive, onPressChange: widget.onPressChange);
       }
     }
@@ -290,7 +330,7 @@ class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButt
 
     // The long-press recognizer joins the arena only when there is a long
     // press to handle; otherwise it would swallow a slow tap.
-    final longPressable = _isInteractive && _hasLongPressAction;
+    final longPressable = _isInteractive && (_hasLongPressAction || _longPressActive);
     final gestureDetector = GestureDetector(
       onTapDown: _isInteractive ? _onPressStart : null,
       onTapUp: _isInteractive ? (_) => _onPressEnd() : null,
@@ -298,11 +338,12 @@ class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButt
       onTapCancel: _isInteractive ? _onTapCancel : null,
       onLongPress: longPressable ? _handleLongPress : null,
       onLongPressStart: longPressable ? _onLongPressStart : null,
-      onLongPressEnd: longPressable ? (_) => _onPressEnd() : null,
+      onLongPressEnd: longPressable ? (_) => _onLongPressEnd() : null,
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
       child: PureStateScopeBuilder(value: buttonState, builder: widget.builder, child: widget.child),
     );
+    final pointerTracker = Listener(onPointerCancel: _isInteractive ? _onPointerCancel : null, child: gestureDetector);
 
     final focusable = PureFocusableDetector(
       enabled: _isInteractive,
@@ -317,7 +358,7 @@ class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButt
       mouseCursor: _isInteractive ? widget.mouseCursor : SystemMouseCursors.basic,
       shortcuts: _hasPressAction ? PureIntentActions.button.shortcuts : PureIntentActions.button.nonRepeatingShortcuts,
       actions: PureIntentActions.button.actions(onPressed: _handleKeyboardActivation),
-      child: ExcludeSemantics(excluding: widget.semanticLabel != null, child: gestureDetector),
+      child: ExcludeSemantics(excluding: widget.semanticLabel != null, child: pointerTracker),
     );
 
     // The button node wraps the focus detector so the role, actions and focus

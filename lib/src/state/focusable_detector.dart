@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerEnterEvent, PointerExitEvent;
 import 'package:flutter/widgets.dart';
 
 import 'state_mixins.dart';
@@ -8,10 +9,12 @@ import 'state_mixins.dart';
 /// Composes [Focus] with a [MouseRegion], [Actions] and [Shortcuts] only when
 /// they are needed, and keeps the same tree shape when [enabled] or
 /// [mouseCursor] change, so the child keeps its state. Disabling this widget
-/// suppresses hover-enter and empties its actions and shortcuts, but keeps the
-/// [mouseCursor]. It does not
-/// suppress [onFocusChange] or [onKeyEvent]. In directional navigation mode,
-/// focus requests still follow [canRequestFocus].
+/// suppresses hover-enter, empties its shortcuts and turns its actions into
+/// no-ops that still consume their intents, but keeps the [mouseCursor]. It
+/// does not suppress [onFocusChange] or [onKeyEvent]. In directional
+/// navigation mode, focus requests still follow [canRequestFocus], so a
+/// disabled control can keep focus; its intents (Enter from an app-level
+/// shortcut, say) then stop at it instead of reaching an enclosing control.
 class PureFocusableDetector extends StatefulWidget {
   /// Creates an interaction detector around [child].
   const PureFocusableDetector({
@@ -60,15 +63,21 @@ class PureFocusableDetector extends StatefulWidget {
   final bool includeSemantics;
 
   /// Called when the focus state changes.
+  ///
+  /// Follows the focus node, not the [Focus] widget: a node that already has
+  /// focus when this widget mounts is reported after the first frame, and so
+  /// is focus lost when [focusNode] is replaced by one that cannot take it.
   final ValueChanged<bool>? onFocusChange;
 
   /// Called when the hover state changes.
   ///
   /// While [enabled] is false, entering is not reported but leaving is, so a
-  /// host never stays hovered after the pointer left.
+  /// host never stays hovered after the pointer left. When [enabled] turns
+  /// true under a resting pointer, entering is reported after the frame.
   final ValueChanged<bool>? onHoverChange;
 
-  /// Called when the enabled state changes.
+  /// Called after the frame in which [enabled] changed, so it may call
+  /// `setState`. A change undone within the same frame is not reported.
   final ValueChanged<bool>? onEnableChange;
 
   /// The handler for key events received by the focus node.
@@ -98,7 +107,10 @@ class PureFocusableDetector extends StatefulWidget {
 }
 
 class _PureFocusableDetectorState extends State<PureFocusableDetector> with FocusNodeMixin<PureFocusableDetector> {
-  bool _wasEnabled = true;
+  // The enabled value last reported through onEnableChange.
+  bool _reportedEnabled = true;
+  // Whether a mouse pointer is inside, tracked while disabled too.
+  bool _pointerInside = false;
 
   @override
   FocusNode? get widgetProvidedNode => widget.focusNode;
@@ -107,16 +119,12 @@ class _PureFocusableDetectorState extends State<PureFocusableDetector> with Focu
   String get focusNodeDebugLabel => widget.debugLabel ?? 'PureFocusableDetector';
 
   @override
+  ValueChanged<bool>? get onFocusChange => widget.onFocusChange;
+
+  @override
   void initState() {
     super.initState();
-    _wasEnabled = widget.enabled;
-  }
-
-  void _handleEnabledChange() {
-    if (widget.onEnableChange != null && widget.enabled != _wasEnabled) {
-      widget.onEnableChange!(widget.enabled);
-    }
-    _wasEnabled = widget.enabled;
+    _reportedEnabled = widget.enabled;
   }
 
   @override
@@ -124,8 +132,36 @@ class _PureFocusableDetectorState extends State<PureFocusableDetector> with Focu
     super.didUpdateWidget(oldWidget);
 
     if (widget.enabled != oldWidget.enabled) {
-      _handleEnabledChange();
+      // didUpdateWidget runs during build, where a parent's setState throws.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _handleEnabledChange());
     }
+  }
+
+  void _handleEnabledChange() {
+    if (!mounted) {
+      return;
+    }
+    final enabled = widget.enabled;
+    if (enabled && _pointerInside) {
+      // MouseRegion does not repeat onEnter for a pointer that stayed inside.
+      widget.onHoverChange?.call(true);
+    }
+    if (enabled != _reportedEnabled) {
+      _reportedEnabled = enabled;
+      widget.onEnableChange?.call(enabled);
+    }
+  }
+
+  void _handleEnter(PointerEnterEvent event) {
+    _pointerInside = true;
+    if (widget.enabled) {
+      widget.onHoverChange?.call(true);
+    }
+  }
+
+  void _handleExit(PointerExitEvent event) {
+    _pointerInside = false;
+    widget.onHoverChange?.call(false);
   }
 
   @override
@@ -142,7 +178,6 @@ class _PureFocusableDetectorState extends State<PureFocusableDetector> with Focu
     Widget result = Focus(
       focusNode: effectiveFocusNode,
       autofocus: widget.autofocus,
-      onFocusChange: widget.onFocusChange,
       onKeyEvent: widget.onKeyEvent,
       canRequestFocus: effectiveCanRequestFocus,
       skipTraversal: widget.skipTraversal,
@@ -157,21 +192,28 @@ class _PureFocusableDetectorState extends State<PureFocusableDetector> with Focu
     // and inert (transparent, deferring the cursor) unless hover or a cursor
     // is wanted. While disabled it suppresses entering only: an exit still
     // reports, so a pointer that leaves a disabled control does not leave it
-    // hovered.
-    final onHoverChange = widget.onHoverChange;
+    // hovered. It tracks the pointer while disabled, so enabling the control
+    // under a resting pointer reports the hover.
+    final hoverable = widget.onHoverChange != null;
     result = MouseRegion(
-      onEnter: widget.enabled && onHoverChange != null ? (_) => onHoverChange(true) : null,
-      onExit: onHoverChange != null ? (_) => onHoverChange(false) : null,
+      onEnter: hoverable ? _handleEnter : null,
+      onExit: hoverable ? _handleExit : null,
       cursor: widget.mouseCursor ?? MouseCursor.defer,
-      opaque: onHoverChange != null || widget.mouseCursor != null,
+      opaque: hoverable || widget.mouseCursor != null,
       child: result,
     );
 
-    // Actions and Shortcuts are present whenever the caller provides them and
-    // are emptied, not removed, while disabled.
+    // Actions and Shortcuts are present whenever the caller provides them.
+    // While disabled the shortcuts are emptied and every action becomes a
+    // no-op that still consumes its intent: in directional mode a disabled
+    // control keeps focus, and an app-level shortcut must not invoke an
+    // enclosing control's action for it.
     final actions = widget.actions;
     if (actions != null && actions.isNotEmpty) {
-      result = Actions(actions: widget.enabled ? actions : const <Type, Action<Intent>>{}, child: result);
+      result = Actions(
+        actions: widget.enabled ? actions : {for (final type in actions.keys) type: DoNothingAction()},
+        child: result,
+      );
     }
 
     final shortcuts = widget.shortcuts;

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' as m;
 import 'package:pure_widgets/pure_widgets.dart';
 
+import '../helpers/hover.dart';
 import '../test_helpers.dart';
 import 'helpers/builder_state_scope.dart';
 
@@ -846,4 +847,466 @@ void main() {
       expect(pressStates, isEmpty);
     });
   });
+
+  group('Press lifecycle edge cases', () {
+    testWidgets('removing a pressed button inside a scrollable does not call onPressChange while the tree is locked', (
+      tester,
+    ) async {
+      final key = GlobalKey<_RemovableButtonState>();
+      await tester.pumpWidget(_widgetsHost(_RemovableButton(key: key)));
+
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(PureButton)));
+      await tester.pump(kPressTimeout + const Duration(milliseconds: 20));
+      expect(find.text('pressed: true'), findsOneWidget);
+
+      key.currentState!.remove();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await gesture.up();
+      await tester.pump();
+    });
+
+    testWidgets('a pointer cancel during an accepted long press releases pressed', (tester) async {
+      final pressStates = <bool>[];
+      late PureButtonState state;
+      await tester.pumpWidget(
+        _widgetsHost(
+          PureButton(
+            onPressed: () {},
+            onLongPress: () {},
+            onPressChange: pressStates.add,
+            builder: (context, s, _) {
+              state = s;
+              return const SizedBox(width: 100, height: 40);
+            },
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(PureButton)));
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      expect(pressStates, [true]);
+
+      await gesture.cancel();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(state.isPressed, isFalse, reason: 'the pointer is gone');
+      expect(pressStates, [true, false]);
+    });
+
+    testWidgets('pressed clears when onLongPress is removed mid long press', (tester) async {
+      var longPressable = true;
+      final pressChanges = <bool>[];
+      late StateSetter setOuter;
+      PureButtonState? last;
+
+      await tester.pumpWidget(
+        _bareHost(
+          StatefulBuilder(
+            builder: (context, setState) {
+              setOuter = setState;
+              return PureButton(
+                onPressed: () {},
+                onLongPress: longPressable ? () => setOuter(() => longPressable = false) : null,
+                onPressChange: pressChanges.add,
+                builder: (context, state, child) {
+                  last = state;
+                  return const SizedBox(width: 100, height: 40);
+                },
+              );
+            },
+          ),
+        ),
+      );
+
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(PureButton)));
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await tester.pump();
+      expect(longPressable, isFalse, reason: 'long press fired and removed the handler');
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(last!.isPressed, isFalse, reason: 'pointer is up; pressed must clear');
+      expect(pressChanges.last, isFalse);
+    });
+
+    testWidgets('the keyboard press flash does not clear a pointer press started during it', (tester) async {
+      final pressStates = <bool>[];
+      late PureButtonState state;
+      await tester.pumpWidget(
+        _widgetsHost(
+          PureButton(
+            autofocus: true,
+            onPressed: () {},
+            onPressChange: pressStates.add,
+            builder: (context, s, _) {
+              state = s;
+              return const SizedBox(width: 100, height: 40);
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(state.isPressed, isTrue);
+
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(PureButton)));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(state.isPressed, isTrue, reason: 'the finger is still down');
+      await gesture.up();
+      await tester.pump();
+      expect(pressStates, [true, false]);
+    });
+  });
+
+  group('Focus state follows the node', () {
+    testWidgets('a button mounted with an already focused external node reports focus', (tester) async {
+      final node = FocusNode(debugLabel: 'shared');
+      addTearDown(node.dispose);
+      late PureButtonState state;
+      Widget button() => PureButton(
+        focusNode: node,
+        onPressed: () {},
+        builder: (context, s, _) {
+          state = s;
+          return const SizedBox(width: 100, height: 40);
+        },
+      );
+      // Same node, different tree depth: the button remounts (no GlobalKey).
+      await tester.pumpWidget(_widgetsHost(button()));
+      node.requestFocus();
+      await tester.pump();
+      await tester.pump();
+      expect(state.isFocused, isTrue);
+
+      await tester.pumpWidget(_widgetsHost(Padding(padding: EdgeInsets.zero, child: button())));
+      await tester.pump();
+      await tester.pump();
+      expect(node.hasPrimaryFocus, isTrue, reason: 'the node kept keyboard focus across the remount');
+      expect(state.isFocused, isTrue);
+    });
+
+    testWidgets('focused clears when the node is swapped and the button is disabled in one update', (tester) async {
+      final a = FocusNode(debugLabel: 'a');
+      final b = FocusNode(debugLabel: 'b');
+      addTearDown(a.dispose);
+      addTearDown(b.dispose);
+      var node = a;
+      var enabled = true;
+      late StateSetter setOuter;
+      PureButtonState? last;
+      final focusChanges = <bool>[];
+
+      await tester.pumpWidget(
+        _bareHost(
+          StatefulBuilder(
+            builder: (context, setState) {
+              setOuter = setState;
+              return PureButton(
+                focusNode: node,
+                onPressed: enabled ? () {} : null,
+                onFocusChange: focusChanges.add,
+                builder: (context, state, child) {
+                  last = state;
+                  return const SizedBox(width: 100, height: 40);
+                },
+              );
+            },
+          ),
+        ),
+      );
+      a.requestFocus();
+      await tester.pump();
+      await tester.pump();
+      expect(last!.isFocused, isTrue);
+
+      setOuter(() {
+        node = b;
+        enabled = false;
+      });
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      expect(a.hasFocus, isFalse);
+      expect(b.hasFocus, isFalse);
+      expect(last!.isFocused, isFalse, reason: 'no node of this button holds focus');
+      expect(focusChanges, [true, false]);
+    });
+
+    // The Focus widget applies the button's canRequestFocus to the new node,
+    // so it takes focus after all; the state must follow it either way.
+    testWidgets('focused follows the node after a swap to one created unfocusable', (tester) async {
+      final a = FocusNode(debugLabel: 'a');
+      final b = FocusNode(debugLabel: 'b', canRequestFocus: false);
+      addTearDown(a.dispose);
+      addTearDown(b.dispose);
+      var node = a;
+      late StateSetter setOuter;
+      PureButtonState? last;
+
+      await tester.pumpWidget(
+        _bareHost(
+          StatefulBuilder(
+            builder: (context, setState) {
+              setOuter = setState;
+              return PureButton(
+                focusNode: node,
+                onPressed: () {},
+                builder: (context, state, child) {
+                  last = state;
+                  return const SizedBox(width: 100, height: 40);
+                },
+              );
+            },
+          ),
+        ),
+      );
+      a.requestFocus();
+      await tester.pump();
+      await tester.pump();
+      expect(last!.isFocused, isTrue);
+      setOuter(() => node = b);
+      await tester.pump();
+      await tester.pump();
+      expect(a.hasFocus, isFalse);
+      expect(last!.isFocused, b.hasFocus);
+    });
+
+    testWidgets('focused clears when an external node is dropped for the internal one while disabling', (tester) async {
+      final a = FocusNode(debugLabel: 'a');
+      addTearDown(a.dispose);
+      final focusEvents = <bool>[];
+      late PureButtonState state;
+      Widget build({required bool enabled, FocusNode? node}) => _widgetsHost(
+        PureButton(
+          focusNode: node,
+          enabled: enabled,
+          onPressed: () {},
+          onFocusChange: focusEvents.add,
+          builder: (context, s, _) {
+            state = s;
+            return const SizedBox(width: 100, height: 40);
+          },
+        ),
+      );
+      await tester.pumpWidget(build(node: a, enabled: true));
+      a.requestFocus();
+      await tester.pump();
+      await tester.pump();
+      expect(state.isFocused, isTrue);
+      expect(focusEvents, [true]);
+
+      await tester.pumpWidget(build(enabled: false));
+      await tester.pump();
+      await tester.pump();
+
+      expect(a.hasFocus, isFalse);
+      expect(state.isFocused, isFalse, reason: 'nothing in the button has focus');
+      expect(focusEvents, [true, false]);
+    });
+
+    testWidgets('a swap that keeps focus reports it once', (tester) async {
+      final a = FocusNode(debugLabel: 'a');
+      final b = FocusNode(debugLabel: 'b');
+      addTearDown(a.dispose);
+      addTearDown(b.dispose);
+      final focusEvents = <bool>[];
+      Widget build(FocusNode node) => _widgetsHost(
+        PureButton(
+          focusNode: node,
+          onPressed: () {},
+          onFocusChange: focusEvents.add,
+          child: const SizedBox(width: 10, height: 10),
+        ),
+      );
+      await tester.pumpWidget(build(a));
+      a.requestFocus();
+      await tester.pump();
+      await tester.pumpWidget(build(b));
+      await tester.pump();
+      await tester.pump();
+
+      expect(b.hasPrimaryFocus, isTrue);
+      expect(focusEvents, [true]);
+    });
+  });
+
+  group('Hover under a resting pointer', () {
+    testWidgets('hover is reported when a disabled button is enabled under the pointer', (tester) async {
+      var enabled = false;
+      late StateSetter setOuter;
+      PureButtonState? last;
+      final hovers = <bool>[];
+
+      await tester.pumpWidget(
+        _bareHost(
+          StatefulBuilder(
+            builder: (context, setState) {
+              setOuter = setState;
+              return PureButton(
+                onPressed: enabled ? () {} : null,
+                onHoverChange: hovers.add,
+                builder: (context, state, child) {
+                  last = state;
+                  return const SizedBox(width: 100, height: 40);
+                },
+              );
+            },
+          ),
+        ),
+      );
+
+      final gesture = await startHover(tester, find.byType(PureButton));
+      expect(last!.isHovered, isFalse);
+
+      setOuter(() => enabled = true);
+      await tester.pump();
+      await tester.pump();
+      await gesture.moveBy(const Offset(2, 2));
+      await tester.pump();
+
+      expect(last!.isHovered, isTrue, reason: 'pointer rests inside an enabled button');
+      expect(hovers, [true]);
+      await endHover(tester, gesture);
+    });
+  });
+
+  group('Keys in directional navigation and from other keyboards', () {
+    testWidgets('Enter on a focused disabled button does not activate an enclosing button', (tester) async {
+      var outer = 0;
+      var inner = 0;
+      final innerNode = FocusNode(debugLabel: 'inner');
+      addTearDown(innerNode.dispose);
+      await tester.pumpWidget(
+        _widgetsHost(
+          mode: NavigationMode.directional,
+          PureButton(
+            onPressed: () => outer++,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: PureButton(
+                enabled: false,
+                focusNode: innerNode,
+                onPressed: () => inner++,
+                child: const SizedBox(width: 100, height: 40),
+              ),
+            ),
+          ),
+        ),
+      );
+      innerNode.requestFocus();
+      await tester.pump();
+      await tester.pump();
+      expect(innerNode.hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(inner, 0);
+      expect(outer, 0, reason: 'the disabled inner button is focused, not the card');
+    });
+
+    for (final key in [LogicalKeyboardKey.select, LogicalKeyboardKey.gameButtonA]) {
+      testWidgets('a held ${key.debugName} fires the onLongPress fallback once', (tester) async {
+        var longPressed = 0;
+        await tester.pumpWidget(
+          _widgetsHost(
+            PureButton(
+              autofocus: true,
+              onLongPress: () => longPressed++,
+              child: const SizedBox(width: 100, height: 40),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        await tester.sendKeyDownEvent(key);
+        await tester.sendKeyRepeatEvent(key);
+        await tester.sendKeyRepeatEvent(key);
+        await tester.sendKeyUpEvent(key);
+        await tester.pump(const Duration(milliseconds: 150));
+
+        expect(longPressed, 1);
+      });
+    }
+
+    testWidgets('a modified key repeat is not swallowed when its key down was not handled', (tester) async {
+      var submits = 0;
+      await tester.pumpWidget(
+        _widgetsHost(
+          Shortcuts(
+            shortcuts: const {SingleActivator(LogicalKeyboardKey.enter, control: true): VoidCallbackIntent(_noop)},
+            child: Actions(
+              actions: {VoidCallbackIntent: CallbackAction<VoidCallbackIntent>(onInvoke: (_) => submits++)},
+              child: PureButton(autofocus: true, onLongPress: () {}, child: const SizedBox(width: 100, height: 40)),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(submits, 3);
+    });
+  });
+
+  group('Constructor contract', () {
+    test('asserts that child or builder is provided', () {
+      expect(() => PureButton(onPressed: () {}), throwsAssertionError);
+    });
+  });
+}
+
+void _noop() {}
+
+Widget _widgetsHost(Widget child, {NavigationMode mode = NavigationMode.traditional}) => WidgetsApp(
+  color: const Color(0xFF000000),
+  builder: (context, _) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(navigationMode: mode),
+    child: Center(child: child),
+  ),
+);
+
+Widget _bareHost(Widget child) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: MediaQuery(
+    data: const MediaQueryData(size: Size(800, 600)),
+    child: Center(child: child),
+  ),
+);
+
+class _RemovableButton extends StatefulWidget {
+  const _RemovableButton({super.key});
+
+  @override
+  State<_RemovableButton> createState() => _RemovableButtonState();
+}
+
+class _RemovableButtonState extends State<_RemovableButton> {
+  bool show = true;
+  bool pressed = false;
+
+  void remove() => setState(() => show = false);
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    children: [
+      Text('pressed: $pressed'),
+      if (show)
+        PureButton(
+          onPressed: () {},
+          onPressChange: (value) => setState(() => pressed = value),
+          child: const SizedBox(height: 50),
+        ),
+    ],
+  );
 }

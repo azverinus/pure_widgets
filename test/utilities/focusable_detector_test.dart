@@ -499,6 +499,67 @@ void main() {
       expect(log, [true, false]);
     });
   });
+
+  group('PureFocusableDetector after review', () {
+    testWidgets('onEnableChange may call setState', (tester) async {
+      var enabled = true;
+      var seen = <bool>[];
+      late StateSetter setOuter;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              setOuter = setState;
+              return PureFocusableDetector(
+                enabled: enabled,
+                onEnableChange: (value) => setState(() => seen = [...seen, value]),
+                child: const SizedBox(width: 10, height: 10),
+              );
+            },
+          ),
+        ),
+      );
+      setOuter(() => enabled = false);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(seen, [false]);
+
+      // Toggled back and forth within one frame: nothing changed by its end.
+      setOuter(() => enabled = true);
+      await tester.pump();
+      expect(seen, [false, true]);
+    });
+
+    testWidgets('a focused disabled detector consumes its own intents in directional mode', (tester) async {
+      var outer = 0;
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(navigationMode: NavigationMode.directional),
+            child: Actions(
+              actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => outer++)},
+              child: PureFocusableDetector(
+                enabled: false,
+                focusNode: node,
+                shortcuts: const {SingleActivator(LogicalKeyboardKey.enter): ActivateIntent()},
+                actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => null)},
+                child: const SizedBox(width: 10, height: 10),
+              ),
+            ),
+          ),
+        ),
+      );
+      node.requestFocus();
+      await tester.pump();
+      expect(node.hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(outer, 0, reason: 'the app-level Enter shortcut reached the enclosing action');
+    });
+  });
 }
 
 class TestIntent extends Intent {

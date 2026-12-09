@@ -22,6 +22,11 @@ abstract class PureState {
 
   /// Gets the state of type [T] from the nearest [PureStateScope].
   ///
+  /// The lookup matches the scope's type argument exactly: `of<PureState>`
+  /// does not find a `PureStateScope<PureButtonState>`, and a subclass of
+  /// [T] in a scope of the subclass type is not found either. Ask for the
+  /// type the widget documents for its builder.
+  ///
   /// Throws a [FlutterError] if no provider is found.
   ///
   /// ```dart
@@ -53,6 +58,8 @@ abstract class PureState {
   }
 
   /// Gets the state of type [T] from the nearest [PureStateScope].
+  ///
+  /// Matches the scope's type argument exactly, like [of].
   ///
   /// Returns null if no provider is found.
   ///

@@ -1215,4 +1215,314 @@ void main() {
       }
     });
   });
+
+  group('AnchoredOverlay keys and text fields', () {
+    Future<MenuController> openPanel(WidgetTester tester, Widget panel) async {
+      final controller = MenuController();
+      await tester.pumpMaterialWidget(
+        Align(
+          alignment: Alignment.topLeft,
+          child: _Anchor(controller: controller, panel: panel),
+        ),
+      );
+      controller.open();
+      await tester.pumpAndSettle();
+
+      return controller;
+    }
+
+    testWidgets('Home in a text field in the panel moves the caret, not the focus', (tester) async {
+      final text = TextEditingController(text: 'hello');
+      final field = FocusNode();
+      addTearDown(text.dispose);
+      addTearDown(field.dispose);
+      await openPanel(
+        tester,
+        SizedBox(
+          width: 160,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PureButton(onPressed: () {}, child: const Text('A')),
+              TextField(controller: text, focusNode: field),
+              PureButton(onPressed: () {}, child: const Text('B')),
+            ],
+          ),
+        ),
+      );
+      field.requestFocus();
+      await tester.pumpAndSettle();
+      text.selection = const TextSelection.collapsed(offset: 5);
+      expect(field.hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.home);
+      await tester.pumpAndSettle();
+      expect(field.hasPrimaryFocus, isTrue, reason: 'Home moved focus out of the field');
+      expect(text.selection.baseOffset, 0);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      expect(field.hasPrimaryFocus, isTrue, reason: 'End moved focus out of the field');
+      expect(text.selection.baseOffset, 5);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('Arrow Up and Down in a multiline field in the panel move the caret, not the focus', (tester) async {
+      final text = TextEditingController(text: 'one\ntwo\nthree');
+      final field = FocusNode();
+      addTearDown(text.dispose);
+      addTearDown(field.dispose);
+      await openPanel(
+        tester,
+        SizedBox(
+          width: 160,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: text, focusNode: field, maxLines: 3),
+              PureButton(onPressed: () {}, child: const Text('B')),
+            ],
+          ),
+        ),
+      );
+      field.requestFocus();
+      await tester.pumpAndSettle();
+      text.selection = const TextSelection.collapsed(offset: 0);
+      await tester.pump();
+      expect(field.hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(field.hasPrimaryFocus, isTrue, reason: 'Arrow Down moved focus out of the field');
+      final afterDown = text.selection.baseOffset;
+      expect(afterDown, 4, reason: 'the caret did not move to the second line');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(field.hasPrimaryFocus, isTrue, reason: 'Arrow Up moved focus out of the field');
+      expect(text.selection.baseOffset, 0, reason: 'the caret did not move up');
+    });
+
+    testWidgets('Arrow Down leaves a single-line field for the next item', (tester) async {
+      final field = FocusNode();
+      addTearDown(field.dispose);
+      await openPanel(
+        tester,
+        SizedBox(
+          width: 160,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(focusNode: field),
+              PureButton(onPressed: () {}, child: const Text('B')),
+            ],
+          ),
+        ),
+      );
+      field.requestFocus();
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(_focused(tester, 'B'), isTrue);
+    });
+
+    testWidgets('Escape in a text field in the panel still closes it', (tester) async {
+      final field = FocusNode();
+      addTearDown(field.dispose);
+      final controller = await openPanel(tester, SizedBox(width: 160, child: TextField(focusNode: field)));
+      field.requestFocus();
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(controller.isOpen, isFalse);
+    });
+
+    testWidgets('Arrow Down in the panel does not scroll the list the anchor sits in', (tester) async {
+      // A tab's Navigator (nested Overlay) inside a PageView, on the second
+      // page; the anchor sits in that page's vertical list.
+      final controller = MenuController();
+      final page = ScrollController();
+      final pages = PageController(initialPage: 1);
+      addTearDown(page.dispose);
+      addTearDown(pages.dispose);
+      await tester.pumpWidget(
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          builder: (context, _) => PageView(
+            controller: pages,
+            children: [
+              const SizedBox.expand(),
+              Overlay(
+                initialEntries: [
+                  OverlayEntry(
+                    builder: (_) => ListView(
+                      controller: page,
+                      children: [
+                        const SizedBox(height: 100),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: _Anchor(
+                            controller: controller,
+                            panel: SizedBox(
+                              width: 200,
+                              height: 120,
+                              child: ListView(
+                                children: [
+                                  for (var i = 0; i < 8; i++)
+                                    PureButton(
+                                      onPressed: () {},
+                                      child: SizedBox(height: 40, child: Text('Item $i')),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2000),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+      controller.open();
+      await tester.pumpAndSettle();
+
+      // Control: End goes through requestFocusInView and leaves the page alone.
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      expect(page.offset, 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.home);
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 5; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+      }
+      expect(_focused(tester, 'Item 5'), isTrue);
+      expect(page.offset, 0, reason: 'Arrow Down scrolled the page list behind the panel');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(_focused(tester, 'Item 6'), isTrue);
+      expect(page.offset, 0, reason: 'Tab scrolled the page list behind the panel');
+    });
+
+    testWidgets('Arrow Down wraps from a nested anchor trigger at the end of the panel', (tester) async {
+      final sub = MenuController();
+      await openPanel(
+        tester,
+        SizedBox(
+          width: 160,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PureButton(onPressed: () {}, child: const Text('A')),
+              _Anchor(
+                controller: sub,
+                panel: const SizedBox.square(dimension: 40),
+                child: PureButton(onPressed: sub.open, child: const Text('Sub')),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      expect(_focused(tester, 'Sub'), isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(_focused(tester, 'A'), isTrue, reason: 'Arrow Down did not wrap, as it does from any other item');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(_focused(tester, 'Sub'), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(_focused(tester, 'A'), isTrue, reason: 'Arrow Up from the nested trigger');
+    });
+
+    testWidgets('an initialFocusNode attached outside the panel falls back to the first item', (tester) async {
+      final controller = MenuController();
+      final trigger = FocusNode(debugLabel: 'trigger');
+      addTearDown(trigger.dispose);
+      await tester.pumpMaterialWidget(
+        Align(
+          alignment: Alignment.topLeft,
+          child: _Anchor(
+            controller: controller,
+            initialFocusNode: trigger,
+            panel: _items(1),
+            child: PureButton(focusNode: trigger, onPressed: () {}, child: const Text('Trigger')),
+          ),
+        ),
+      );
+      controller.open();
+      await tester.pumpAndSettle();
+
+      expect(_focused(tester, 'Item 1'), isTrue, reason: 'focus went to ${_primaryLabel()}');
+    });
+  });
+
+  group('AnchoredOverlay at a position', () {
+    Future<MenuController> pumpAnchor(WidgetTester tester, {GlobalKey? anchorKey}) async {
+      final controller = MenuController();
+      await tester.pumpMaterialWidget(
+        Align(
+          alignment: Alignment.topLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 20, top: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Anchor(
+                  controller: controller,
+                  anchorKey: anchorKey,
+                  panel: const SizedBox.square(key: Key('panel'), dimension: 50),
+                  child: const SizedBox.square(dimension: 300),
+                ),
+                SizedBox.square(key: anchorKey, dimension: 40),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      return controller;
+    }
+
+    testWidgets('MenuController.open(position:) places the panel at the position', (tester) async {
+      final controller = await pumpAnchor(tester);
+      controller.open(position: const Offset(100, 120));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(const Key('panel'))), const Offset(120, 130));
+
+      controller.close();
+      await tester.pumpAndSettle();
+      controller.open();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(const Key('panel'))), const Offset(20, 310));
+    });
+
+    testWidgets('a positioned panel still avoids collisions', (tester) async {
+      final controller = await pumpAnchor(tester);
+      controller.open(position: const Offset(100, 900));
+      await tester.pumpAndSettle();
+      final rect = tester.getRect(find.byKey(const Key('panel')));
+      expect(rect.bottom, lessThanOrEqualTo(600));
+    });
+
+    testWidgets('anchorInfo keeps the position on the same point', (tester) async {
+      final key = GlobalKey();
+      final controller = await pumpAnchor(tester, anchorKey: key);
+      controller.open(position: const Offset(100, 120));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(const Key('panel'))), const Offset(120, 130));
+    });
+  });
 }

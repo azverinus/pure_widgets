@@ -7,11 +7,13 @@ import 'package:pure_widgets/src/overlay/overlay_item.dart';
 import '../test_helpers.dart';
 
 class _Item extends OverlayItem<String, PureButtonState> {
-  const _Item({required super.value, super.enabled, super.typeaheadLabel, super.child});
+  const _Item({required super.value, super.enabled, super.typeaheadLabel, super.child, this.onPressed});
+
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => buildButton(
-    onPressed: () {},
+    onPressed: onPressed ?? () {},
     effectiveEnabled: enabled,
     mapStates: (states) => PureButtonState(states: states),
   );
@@ -349,6 +351,91 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       // A disposed node throws when listened to in debug builds.
       expect(() => owner.addListener(() {}), returnsNormally);
+    });
+  });
+
+  group('OverlayTypeahead after review', () {
+    Future<void> type(WidgetTester tester, String text) async {
+      for (final char in text.split('')) {
+        final key = char == ' ' ? LogicalKeyboardKey.space : LogicalKeyboardKey(char.codeUnitAt(0));
+        await tester.sendKeyEvent(key, character: char);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Space while typing ahead extends the search instead of activating', (tester) async {
+      final activated = <String>[];
+      await pumpPanel(tester, [
+        for (final label in ['New File', 'New Folder', 'Open'])
+          _Item(value: label, onPressed: () => activated.add(label), child: Text(label)),
+      ]);
+      await type(tester, 'new fo');
+
+      expect(activated, isEmpty, reason: 'Space activated the item mid-search');
+      expect(focused(tester, 'New Folder'), isTrue);
+    });
+
+    testWidgets('Space activates the focused item once the search has timed out', (tester) async {
+      final activated = <String>[];
+      await pumpPanel(tester, [
+        for (final label in ['New File', 'Open'])
+          _Item(value: label, onPressed: () => activated.add(label), child: Text(label)),
+      ]);
+      await type(tester, 'o');
+      expect(focused(tester, 'Open'), isTrue);
+      await tester.pump(const Duration(seconds: 2));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.space, character: ' ');
+      await tester.pumpAndSettle();
+      expect(activated, ['Open']);
+    });
+
+    testWidgets('Space with no search activates the focused item', (tester) async {
+      final activated = <String>[];
+      await pumpPanel(tester, [
+        for (final label in ['New File', 'Open'])
+          _Item(value: label, onPressed: () => activated.add(label), child: Text(label)),
+      ]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(focused(tester, 'New File'), isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.space, character: ' ');
+      await tester.pumpAndSettle();
+      expect(activated, ['New File']);
+    });
+
+    testWidgets('an inline OverlayTypeahead leaves typing on unrelated widgets alone', (tester) async {
+      final other = FocusNode(debugLabel: 'other');
+      addTearDown(other.dispose);
+      await tester.pumpMaterialWidget(
+        Column(
+          children: [
+            PureButton(focusNode: other, onPressed: () {}, child: const Text('Other')),
+            const OverlayTypeahead(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _Item(value: 'copy', child: Text('Copy')),
+                  _Item(value: 'paste', child: Text('Paste')),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+      other.requestFocus();
+      await tester.pump();
+
+      await type(tester, 'p');
+      expect(other.hasPrimaryFocus, isTrue, reason: 'typing on an unrelated button moved focus into the list');
+
+      // Focus inside the list still types ahead.
+      Focus.of(tester.element(find.text('Copy'))).requestFocus();
+      await tester.pump();
+      await type(tester, 'p');
+      expect(focused(tester, 'Paste'), isTrue);
     });
   });
 }

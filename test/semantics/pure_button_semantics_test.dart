@@ -826,4 +826,35 @@ void main() {
       }
     });
   });
+
+  group('PureButton semanticLabel and nested controls', () {
+    Widget chip({String? label}) => MaterialApp(
+      home: Center(
+        child: PureButton(
+          // A fresh subtree per label, so no render object keeps an old node.
+          key: ValueKey(label),
+          onPressed: () {},
+          semanticLabel: label,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Chip'),
+              PureButton(onPressed: () {}, semanticLabel: 'Remove', child: const SizedBox(width: 20, height: 20)),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    // Documented on semanticLabel: it replaces every descendant node.
+    testWidgets('semanticLabel hides a nested control; without it the control is its own node', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(chip());
+      expect(find.bySemanticsLabel('Remove'), findsOneWidget);
+
+      await tester.pumpWidget(chip(label: 'Chip'));
+      expect(find.bySemanticsLabel('Remove'), findsNothing);
+      handle.dispose();
+    });
+  });
 }

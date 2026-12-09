@@ -7,9 +7,6 @@ import '../helpers/reduced_motion.dart';
 final _probeKey = GlobalKey(debugLabel: 'probe');
 
 Future<bool> _read(WidgetTester tester) async {
-  // The platform reduceMotion flag does not notify MediaQuery dependents, so
-  // force a rebuild before reading.
-  tester.element(find.byKey(_probeKey)).markNeedsBuild();
   await tester.pump();
 
   return reducedMotionOf(tester.element(find.byKey(_probeKey)));
@@ -52,5 +49,44 @@ void main() {
 
       expect(await _read(tester), isFalse);
     });
+  });
+
+  testWidgets('honours MediaQueryData.reduceMotion set by an ancestor', (tester) async {
+    late bool reduced;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(reduceMotion: true),
+        child: Builder(
+          builder: (context) {
+            reduced = reducedMotionOf(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(reduced, isTrue);
+  });
+
+  testWidgets('dependents rebuild when the platform reduceMotion flag flips', (tester) async {
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    var builds = 0;
+    late bool reduced;
+    await tester.pumpWidget(
+      MediaQuery.fromView(
+        view: tester.view,
+        child: Builder(
+          builder: (context) {
+            builds++;
+            reduced = reducedMotionOf(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(reduced, isFalse);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(reduceMotion: true);
+    await tester.pump();
+    expect(builds, 2);
+    expect(reduced, isTrue);
   });
 }

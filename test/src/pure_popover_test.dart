@@ -2026,4 +2026,113 @@ void main() {
       expect(find.text('Content B'), findsOneWidget);
     });
   });
+
+  group('PurePopover after the overlay review', () {
+    testWidgets('the child-owned keyboard flash does not clear a pointer press started during it', (tester) async {
+      final child = FocusNode(debugLabel: 'child');
+      addTearDown(child.dispose);
+      Set<WidgetState> states = {};
+      await tester.pumpMaterialWidget(
+        Center(
+          child: PurePopover(
+            popoverBuilder: (context, info) => const Text('Content'),
+            builder: (context, state, child) {
+              states = state.states;
+
+              return child!;
+            },
+            child: Focus(focusNode: child, child: const SizedBox(width: 100, height: 40)),
+          ),
+        ),
+      );
+      child.requestFocus();
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(states, contains(WidgetState.pressed));
+
+      // The panel opened over nothing at this point: press the trigger.
+      final trigger = find.byWidgetPredicate((widget) => widget is Focus && widget.focusNode == child);
+      final gesture = await tester.startGesture(tester.getCenter(trigger));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(states, contains(WidgetState.pressed), reason: 'the finger is still down');
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(states, isNot(contains(WidgetState.pressed)));
+    });
+
+    testWidgets('Home in a text field in the panel moves the caret, not the focus', (tester) async {
+      final text = TextEditingController(text: 'hello');
+      final field = FocusNode();
+      addTearDown(text.dispose);
+      addTearDown(field.dispose);
+      final controller = MenuController();
+      await tester.pumpMaterialWidget(
+        Center(
+          child: PurePopover(
+            controller: controller,
+            popoverBuilder: (context, info) => SizedBox(
+              width: 160,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PureButton(onPressed: () {}, child: const Text('A')),
+                  TextField(controller: text, focusNode: field),
+                ],
+              ),
+            ),
+            child: const Text('Trigger'),
+          ),
+        ),
+      );
+      controller.open();
+      await tester.pumpAndSettle();
+      field.requestFocus();
+      await tester.pumpAndSettle();
+      text.selection = const TextSelection.collapsed(offset: 5);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.home);
+      await tester.pumpAndSettle();
+      expect(field.hasPrimaryFocus, isTrue, reason: 'Home moved focus out of the field');
+      expect(text.selection.baseOffset, 0);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('initialFocusNode attached to the trigger falls back to the first panel item', (tester) async {
+      final trigger = FocusNode(debugLabel: 'trigger');
+      addTearDown(trigger.dispose);
+      await tester.pumpMaterialWidget(
+        Center(
+          child: PurePopover(
+            triggerFocusNode: trigger,
+            initialFocusNode: trigger,
+            popoverBuilder: (context, info) => PureButton(onPressed: () {}, child: const Text('Item')),
+            child: const Text('Trigger'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Trigger'));
+      await tester.pumpAndSettle();
+
+      expect(Focus.of(tester.element(find.text('Item'))).hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('controller.open(position:) places the panel at the position', (tester) async {
+      final controller = MenuController();
+      await tester.pumpMaterialWidget(
+        Align(
+          alignment: Alignment.topLeft,
+          child: PurePopover(
+            controller: controller,
+            popoverBuilder: (context, info) => const SizedBox.square(key: Key('panel'), dimension: 50),
+            child: const SizedBox.square(dimension: 300),
+          ),
+        ),
+      );
+      controller.open(position: const Offset(100, 120));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(const Key('panel'))), const Offset(100, 120));
+    });
+  });
 }

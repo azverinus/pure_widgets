@@ -1,9 +1,11 @@
+import 'package:flutter/gestures.dart' show kPressTimeout;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' as m;
 import 'package:pure_widgets/pure_widgets.dart';
 
+import '../helpers/hover.dart';
 import '../test_helpers.dart';
 import 'helpers/builder_state_scope.dart';
 
@@ -830,6 +832,168 @@ void main() {
       );
 
       tester.expectCursor(SystemMouseCursors.help, on: key);
+    });
+  });
+
+  group('Foundation fixes after review', () {
+    Widget host(Widget child, {NavigationMode mode = NavigationMode.traditional}) => WidgetsApp(
+      color: const Color(0xFF000000),
+      builder: (context, _) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(navigationMode: mode),
+        child: Center(child: child),
+      ),
+    );
+
+    testWidgets(
+      'removing a pressed checkbox inside a scrollable does not call onPressChange while the tree is locked',
+      (tester) async {
+        var show = true;
+        var pressed = false;
+        late StateSetter setOuter;
+        await tester.pumpWidget(
+          host(
+            StatefulBuilder(
+              builder: (context, setState) {
+                setOuter = setState;
+                return ListView(
+                  children: [
+                    Text('pressed: $pressed'),
+                    if (show)
+                      PureCheckbox(
+                        onChanged: (_) {},
+                        onPressChange: (value) => setState(() => pressed = value),
+                        child: const SizedBox(height: 50),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+        final gesture = await tester.startGesture(tester.getCenter(find.byType(PureCheckbox)));
+        await tester.pump(kPressTimeout + const Duration(milliseconds: 20));
+        expect(find.text('pressed: true'), findsOneWidget);
+
+        setOuter(() => show = false);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        await gesture.up();
+        await tester.pump();
+      },
+    );
+
+    testWidgets('Enter on a focused disabled checkbox does not activate an enclosing button', (tester) async {
+      var outer = 0;
+      final node = FocusNode(debugLabel: 'checkbox');
+      addTearDown(node.dispose);
+      await tester.pumpWidget(
+        host(
+          mode: NavigationMode.directional,
+          PureButton(
+            onPressed: () => outer++,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: PureCheckbox(
+                enabled: false,
+                focusNode: node,
+                onChanged: (_) {},
+                child: const SizedBox(width: 40, height: 40),
+              ),
+            ),
+          ),
+        ),
+      );
+      node.requestFocus();
+      await tester.pump();
+      expect(node.hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(outer, 0, reason: 'the disabled checkbox is focused, not the card');
+    });
+
+    testWidgets('a checkbox mounted with an already focused external node reports focus', (tester) async {
+      final node = FocusNode(debugLabel: 'shared');
+      addTearDown(node.dispose);
+      late PureCheckboxState state;
+      Widget checkbox() => PureCheckbox(
+        focusNode: node,
+        onChanged: (_) {},
+        builder: (context, s, _) {
+          state = s;
+          return const SizedBox(width: 40, height: 40);
+        },
+      );
+      await tester.pumpWidget(host(checkbox()));
+      node.requestFocus();
+      await tester.pump();
+      await tester.pump();
+      expect(state.isFocused, isTrue);
+
+      await tester.pumpWidget(host(Padding(padding: EdgeInsets.zero, child: checkbox())));
+      await tester.pump();
+      await tester.pump();
+      expect(node.hasPrimaryFocus, isTrue);
+      expect(state.isFocused, isTrue);
+    });
+
+    testWidgets('focused clears when the node is swapped and the checkbox is disabled in one update', (tester) async {
+      final a = FocusNode(debugLabel: 'a');
+      final b = FocusNode(debugLabel: 'b');
+      addTearDown(a.dispose);
+      addTearDown(b.dispose);
+      final focusChanges = <bool>[];
+      late PureCheckboxState state;
+      Widget build(FocusNode node, {required bool enabled}) => host(
+        PureCheckbox(
+          enabled: enabled,
+          focusNode: node,
+          onChanged: (_) {},
+          onFocusChange: focusChanges.add,
+          builder: (context, s, _) {
+            state = s;
+            return const SizedBox(width: 40, height: 40);
+          },
+        ),
+      );
+      await tester.pumpWidget(build(a, enabled: true));
+      a.requestFocus();
+      await tester.pump();
+      await tester.pump();
+      expect(state.isFocused, isTrue);
+
+      await tester.pumpWidget(build(b, enabled: false));
+      await tester.pump();
+      await tester.pump();
+      expect(b.hasFocus, isFalse);
+      expect(state.isFocused, isFalse);
+      expect(focusChanges, [true, false]);
+    });
+
+    testWidgets('hover is reported when a disabled checkbox is enabled under the pointer', (tester) async {
+      final hovers = <bool>[];
+      late PureCheckboxState state;
+      Widget build({required bool enabled}) => host(
+        PureCheckbox(
+          enabled: enabled,
+          onChanged: (_) {},
+          onHoverChange: hovers.add,
+          builder: (context, s, _) {
+            state = s;
+            return const SizedBox(width: 40, height: 40);
+          },
+        ),
+      );
+      await tester.pumpWidget(build(enabled: false));
+      final gesture = await startHover(tester, find.byType(PureCheckbox));
+      expect(state.isHovered, isFalse);
+
+      await tester.pumpWidget(build(enabled: true));
+      await tester.pump();
+      expect(state.isHovered, isTrue, reason: 'pointer rests inside an enabled checkbox');
+      expect(hovers, [true]);
+      await endHover(tester, gesture);
     });
   });
 }

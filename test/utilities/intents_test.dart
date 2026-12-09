@@ -104,11 +104,12 @@ void main() {
   });
 
   group('menu', () {
-    test('uses the stock next and previous focus actions', () {
+    test('binds next, previous and directional focus', () {
       final actions = PureIntentActions.menu.actions(onDismiss: () {}, onFirstFocus: () {}, onLastFocus: () {});
 
-      expect(actions[NextFocusIntent], isA<NextFocusAction>());
-      expect(actions[PreviousFocusIntent], isA<PreviousFocusAction>());
+      expect(actions[NextFocusIntent]!.isEnabled(const NextFocusIntent()), isTrue);
+      expect(actions[PreviousFocusIntent]!.isEnabled(const PreviousFocusIntent()), isTrue);
+      expect(actions, contains(DirectionalFocusIntent));
     });
 
     testWidgets('Escape dismisses and Home/End reach the first and last callbacks', (tester) async {

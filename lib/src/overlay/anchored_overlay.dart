@@ -19,7 +19,14 @@ import 'positioning.dart';
 /// 2. Outside taps: a [TapRegion] in the menu's group closes the overlay.
 /// 3. Focus and keys: the overlay is a focus scope that takes focus on open,
 ///    on its container unless [initialFocusNode] asks for an item, and
-///    handles Escape, Arrow Up/Down, Home, and End.
+///    handles Escape, Arrow Up/Down, Home, and End. A text field in the panel
+///    keeps Home and End, and Arrow Up/Down when it is multiline. Moving focus
+///    by key or Tab scrolls only the scrollables inside the panel, never those
+///    the anchor sits in.
+///
+/// [MenuController.open] with a position places the panel at that point,
+/// relative to the anchor's top-left corner like [RawMenuOverlayInfo.position],
+/// instead of beside the anchor; [positioning] then applies to that point.
 ///
 /// Escape and outside taps close the nearest [MenuController], so they reach
 /// [RawMenuAnchor.onCloseRequested] like the closes [RawMenuAnchor] starts
@@ -76,11 +83,16 @@ class AnchoredOverlay extends StatefulWidget {
   /// The item that takes focus once the overlay is built, in place of the
   /// container.
   ///
-  /// When this node is not attached to an item or cannot take focus, the first
-  /// item that can take focus does. Items a lazy list has not built yet have
-  /// no attached node, so they fall back the same way. The item is revealed in the scrollables
-  /// that contain it. Focus stays put when something inside the overlay already
-  /// holds it, and on the container when no item can take it.
+  /// When this node is not attached to an item inside this overlay, or cannot
+  /// take focus, the first item that can take focus does. Items a lazy list
+  /// has not built yet have no attached node, so they fall back the same way.
+  /// The item is revealed in the scrollables that contain it. Focus stays put
+  /// when something inside the overlay already holds it, and on the container
+  /// when no item can take it.
+  ///
+  /// Without an item to focus, the container holds focus. It has no semantics
+  /// node of its own, so a screen reader is not moved into the panel by that
+  /// focus; give the panel an [initialFocusNode] where it must be.
   final FocusNode? initialFocusNode;
 
   /// Whether to keep the panel inside the view padding (safe area) and above
@@ -117,15 +129,24 @@ class AnchoredOverlay extends StatefulWidget {
   /// Focuses [item] if focus is already inside the nearest [AnchoredOverlay].
   ///
   /// Items call this when the pointer moves over them, so the hovered item is
-  /// the focused one and arrow keys continue from it. Focus elsewhere, such as
-  /// a text field outside the panel, is left alone.
+  /// the focused one and arrow keys continue from it. Focus inside a parent
+  /// [AnchoredOverlay] counts too, so a submenu item takes focus back from its
+  /// trigger. Focus elsewhere, such as a text field outside the panel, is left
+  /// alone, and so is focus in a text field, inside the panel or not.
   static void focusItem(BuildContext context, FocusNode item) {
-    final containerNode = context.getInheritedWidgetOfExactType<_AnchoredOverlayScope>()?.containerFocusNode;
-    final scope = containerNode?.enclosingScope;
-    if (scope == null || !scope.hasFocus || item.hasPrimaryFocus || !item.canRequestFocus) {
+    if (item.hasPrimaryFocus || !item.canRequestFocus || _isEditingText(FocusManager.instance.primaryFocus)) {
       return;
     }
-    item.requestFocus();
+    for (
+      var overlay = context.getInheritedWidgetOfExactType<_AnchoredOverlayScope>();
+      overlay != null;
+      overlay = overlay.parent
+    ) {
+      if (overlay.containerFocusNode.enclosingScope?.hasFocus ?? false) {
+        item.requestFocus();
+        return;
+      }
+    }
   }
 
   /// Requests focus on the nearest [AnchoredOverlay] container node.
@@ -146,18 +167,28 @@ class AnchoredOverlay extends StatefulWidget {
   /// anchor's own size and position. A keyed widget that moves or resizes while
   /// the anchor does not leaves the panel at the old rect until the next
   /// rebuild.
+  ///
+  /// A [RawMenuOverlayInfo.position] keeps pointing at the same spot: it is
+  /// re-expressed relative to the new rect.
+  ///
+  /// Only the anchor's child is inside the menu's tap region: a tap on the
+  /// keyed widget, when it lies outside that child, is an outside tap and
+  /// closes the panel. Wrap it in a [TapRegion] with the info's
+  /// [RawMenuOverlayInfo.tapRegionGroupId] to keep the panel open.
   static RawMenuOverlayInfo anchorInfo(BuildContext context, RawMenuOverlayInfo info, {required GlobalKey? anchorKey}) {
     final anchorBox = anchorKey?.currentContext?.findRenderObject();
     final overlayBox = _targetOverlay(context)?.context.findRenderObject();
     if (anchorBox is! RenderBox || overlayBox is! RenderBox || !anchorBox.attached || !anchorBox.hasSize) {
       return info;
     }
+    final anchorRect = MatrixUtils.transformRect(anchorBox.getTransformTo(overlayBox), Offset.zero & anchorBox.size);
+    final position = info.position;
 
     return RawMenuOverlayInfo(
-      anchorRect: MatrixUtils.transformRect(anchorBox.getTransformTo(overlayBox), Offset.zero & anchorBox.size),
+      anchorRect: anchorRect,
       overlaySize: info.overlaySize,
       tapRegionGroupId: info.tapRegionGroupId,
-      position: info.position,
+      position: position == null ? null : info.anchorRect.topLeft + position - anchorRect.topLeft,
     );
   }
 
@@ -192,19 +223,38 @@ OverlayState? _targetOverlay(BuildContext context) {
   return Overlay.maybeOf(context, rootOverlay: rootOverlay);
 }
 
+/// Whether [node] is a text field's focus, or inside one.
+bool _isEditingText(FocusNode? node) => node?.context?.findAncestorStateOfType<EditableTextState>() != null;
+
 class _AnchoredOverlayScope extends InheritedWidget {
-  const _AnchoredOverlayScope({required this.containerFocusNode, required this.avoidViewInsets, required super.child});
+  const _AnchoredOverlayScope({
+    required this.containerFocusNode,
+    required this.avoidViewInsets,
+    required this.parent,
+    required super.child,
+  });
 
   final FocusNode containerFocusNode;
   final bool avoidViewInsets;
 
+  /// The scope of the overlay this one was opened from, if any.
+  final _AnchoredOverlayScope? parent;
+
   @override
   bool updateShouldNotify(_AnchoredOverlayScope oldWidget) =>
-      containerFocusNode != oldWidget.containerFocusNode || avoidViewInsets != oldWidget.avoidViewInsets;
+      containerFocusNode != oldWidget.containerFocusNode ||
+      avoidViewInsets != oldWidget.avoidViewInsets ||
+      parent != oldWidget.parent;
 }
 
 class _AnchoredOverlayState extends State<AnchoredOverlay> {
   final FocusNode _containerFocusNode = FocusNode(debugLabel: 'AnchoredOverlay container', skipTraversal: true);
+
+  // Key and Tab traversal reveal the item only in the panel's own
+  // scrollables: the default would also scroll those the anchor sits in.
+  late final FocusTraversalPolicy _policy = ReadingOrderTraversalPolicy(
+    requestFocusCallback: (node, {alignment, alignmentPolicy, curve, duration}) => requestFocusInView(node),
+  );
 
   @override
   void initState() {
@@ -248,7 +298,7 @@ class _AnchoredOverlayState extends State<AnchoredOverlay> {
     final item = widget.initialFocusNode;
     final target = item == null
         ? null
-        : item.context?.mounted == true && item.canRequestFocus
+        : item.context?.mounted == true && item.canRequestFocus && item.ancestors.contains(_containerFocusNode)
         ? item
         : _findBoundary(_containerFocusNode, last: false);
     if (target != null) {
@@ -325,9 +375,8 @@ class _AnchoredOverlayState extends State<AnchoredOverlay> {
     assert(controller != null, 'AnchoredOverlay requires a RawMenuAnchor.');
     void close() => controller?.close();
 
-    final avoidViewInsets =
-        widget.avoidViewInsets ||
-        (context.dependOnInheritedWidgetOfExactType<_AnchoredOverlayScope>()?.avoidViewInsets ?? false);
+    final parent = context.dependOnInheritedWidgetOfExactType<_AnchoredOverlayScope>();
+    final avoidViewInsets = widget.avoidViewInsets || (parent?.avoidViewInsets ?? false);
     final positioning = _positioning(context, avoidViewInsets);
     // View safety caps both axes even for lateral placement. Without it the
     // panel stays unconstrained; the positioner still chooses the side and
@@ -343,8 +392,11 @@ class _AnchoredOverlayState extends State<AnchoredOverlay> {
           )
         : widget.child;
 
+    final info = widget.info;
+    final position = info.position;
+
     return OverlayPositioner(
-      targetRect: widget.info.anchorRect,
+      targetRect: position == null ? info.anchorRect : (info.anchorRect.topLeft + position) & Size.zero,
       positioning: positioning,
       constrainToAvailableSpace: widget.constrainToAvailableSpace,
       child: TapRegion(
@@ -363,6 +415,7 @@ class _AnchoredOverlayState extends State<AnchoredOverlay> {
             ),
             child: FocusScope(
               child: FocusTraversalGroup(
+                policy: _policy,
                 child: Focus(
                   focusNode: _containerFocusNode,
                   skipTraversal: true,
@@ -370,6 +423,7 @@ class _AnchoredOverlayState extends State<AnchoredOverlay> {
                   child: _AnchoredOverlayScope(
                     containerFocusNode: _containerFocusNode,
                     avoidViewInsets: avoidViewInsets,
+                    parent: parent,
                     child: MergePureButtonSemantics(enabled: false, child: panel),
                   ),
                 ),

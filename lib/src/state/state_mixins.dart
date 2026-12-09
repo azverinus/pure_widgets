@@ -13,7 +13,14 @@ import 'package:flutter/widgets.dart';
 /// - mixin on a State class: `with WidgetStatesMixin<YourWidget>`
 /// - use helper methods like [updateHoverState], [updateFocusState], [updatePressState]
 /// - use getter properties like [isFocused], [isHovered], [isPressed] for state checking
-/// - override [initializeWidgetStates] to set initial states based on widget properties
+/// - override [initializeWidgetStates] to derive states from widget
+///   properties; the mixin runs it in [State.initState] and again in
+///   [State.didUpdateWidget]
+///
+/// A state change while the host is out of the tree (after
+/// [State.deactivate]) reports its callback after the frame: a gesture that
+/// is cancelled while a removed control unmounts must not reach a consumer
+/// while its tree is locked.
 ///
 /// Example:
 /// ```dart
@@ -67,8 +74,14 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
   /// Whether the widget is enabled (not disabled).
   bool get isEnabled => !isDisabled;
 
-  /// Hook for widgets to initialize states based on widget properties.
-  /// Called during initialization and when widget updates.
+  // False between deactivate and activate: the host is out of the tree, which
+  // may be locked, so state callbacks wait for the end of the frame.
+  bool _active = true;
+
+  /// Hook for widgets to derive states from widget properties.
+  ///
+  /// Called from [initState] and from [didUpdateWidget], before the host's
+  /// own [didUpdateWidget] body runs.
   @protected
   void initializeWidgetStates() {}
 
@@ -79,11 +92,36 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
     initializeWidgetStates();
   }
 
-  /// Call this method from your widget's didUpdateWidget to sync states.
-  @protected
-  void syncWidgetStates() {
-    // Update states based on current widget properties
+  @override
+  @mustCallSuper
+  void didUpdateWidget(covariant T oldWidget) {
+    super.didUpdateWidget(oldWidget);
     initializeWidgetStates();
+  }
+
+  @override
+  @mustCallSuper
+  void activate() {
+    super.activate();
+    _active = true;
+  }
+
+  @override
+  @mustCallSuper
+  void deactivate() {
+    _active = false;
+    super.deactivate();
+  }
+
+  void _report(ValueChanged<bool>? callback, bool value) {
+    if (callback == null) {
+      return;
+    }
+    if (_active) {
+      callback(value);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => callback(value));
+    }
   }
 
   /// Change-detecting state update. Returns true if the value actually changed.
@@ -111,7 +149,7 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
   @protected
   bool updateHoverState(bool value, ValueChanged<bool>? onHoverChange) {
     if (updateState(WidgetState.hovered, value)) {
-      onHoverChange?.call(value);
+      _report(onHoverChange, value);
 
       return true;
     }
@@ -123,7 +161,7 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
   @protected
   bool updateFocusState(bool value, ValueChanged<bool>? onFocusChange) {
     if (updateState(WidgetState.focused, value)) {
-      onFocusChange?.call(value);
+      _report(onFocusChange, value);
 
       return true;
     }
@@ -135,7 +173,7 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
   @protected
   bool updatePressState(bool value, ValueChanged<bool>? onPressChange) {
     if (updateState(WidgetState.pressed, value)) {
-      onPressChange?.call(value);
+      _report(onPressChange, value);
 
       return true;
     }
@@ -174,7 +212,7 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
   @protected
   bool updateDragState(bool value, ValueChanged<bool>? onDragChange) {
     if (updateState(WidgetState.dragged, value)) {
-      onDragChange?.call(value);
+      _report(onDragChange, value);
 
       return true;
     }
@@ -194,7 +232,7 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
   @protected
   bool updateSelectedState(bool value, ValueChanged<bool>? onSelectedChange) {
     if (updateState(WidgetState.selected, value)) {
-      onSelectedChange?.call(value);
+      _report(onSelectedChange, value);
 
       return true;
     }
@@ -225,6 +263,10 @@ mixin FocusNodeMixin<T extends StatefulWidget> on State<T> {
   FocusNode? get widgetProvidedNode;
 
   /// Optional hook for subclasses to react to focus changes.
+  ///
+  /// Reports each change of [FocusNode.hasFocus] on [effectiveFocusNode] once,
+  /// including focus the node already had when this state mounted (after the
+  /// first frame) and focus lost across a node swap.
   @protected
   ValueChanged<bool>? get onFocusChange => null;
 
@@ -266,8 +308,16 @@ mixin FocusNodeMixin<T extends StatefulWidget> on State<T> {
       _internalFocusNode = FocusNode(debugLabel: focusNodeDebugLabel);
     }
     _effectiveFocusNode = _lastExternalNode ?? _internalFocusNode;
-    _lastReportedFocus = effectiveFocusNode.hasFocus;
     effectiveFocusNode.addListener(_notifyFocusChanged);
+    // A node that already has focus (moved here from another widget) sends no
+    // notification. Report it after the frame, when the host may rebuild.
+    if (effectiveFocusNode.hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _notifyFocusChanged();
+        }
+      });
+    }
   }
 
   /// Requests focus for [effectiveFocusNode].
@@ -312,15 +362,22 @@ mixin FocusNodeMixin<T extends StatefulWidget> on State<T> {
     // Reattach listener to the current effective node
     newEffective.addListener(_notifyFocusChanged);
 
-    // Preserve focus across the swap. The identical() guard skips the refocus
-    // when a second swap happened in the same frame and this node is stale.
-    if (hadFocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && identical(_effectiveFocusNode, newEffective)) {
-          newEffective.requestFocus();
-        }
-      });
-    }
+    // Preserve focus across the swap, then report what the new node really
+    // has. The old node's listener is gone, so when the new node cannot take
+    // focus nothing else would report the loss. The identical() guard skips
+    // a stale callback when a second swap happened in the same frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(_effectiveFocusNode, newEffective)) {
+        return;
+      }
+      if (hadFocus) {
+        newEffective.requestFocus();
+      }
+      FocusManager.instance.applyFocusChangesIfNeeded();
+      if (mounted) {
+        _notifyFocusChanged();
+      }
+    });
   }
 
   @override

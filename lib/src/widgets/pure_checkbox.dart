@@ -142,8 +142,10 @@ class PureCheckbox extends StatefulWidget {
 
   /// Semantic label for accessibility.
   ///
-  /// When non-null, replaces all descendant semantics, including the text of
-  /// [child].
+  /// When non-null, replaces all descendant semantics: the text of [child],
+  /// and also any control nested in it, which assistive technologies then
+  /// cannot reach. Leave it null on a checkbox whose label contains another
+  /// control (a link to the terms) and label the content instead.
   final String? semanticLabel;
 
   /// Whether to exclude this widget from the semantic tree.
@@ -237,7 +239,6 @@ class _PureCheckboxState extends State<PureCheckbox> with WidgetStatesMixin<Pure
   @override
   void didUpdateWidget(covariant PureCheckbox oldWidget) {
     super.didUpdateWidget(oldWidget);
-    syncWidgetStates();
     // A mid-press disable would otherwise leave the pressed state stuck: the
     // gesture handlers are detached, so the up/cancel never arrives.
     releasePressWhenDisabled(disabled: () => !widget._effectiveEnabled, onPressChange: widget.onPressChange);

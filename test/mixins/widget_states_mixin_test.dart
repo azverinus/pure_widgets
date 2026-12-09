@@ -40,12 +40,6 @@ class _TestWidgetWithStatesMixinState extends State<TestWidgetWithStatesMixin>
     updateDisabledState(widget.isDisabled);
   }
 
-  @override
-  void didUpdateWidget(TestWidgetWithStatesMixin oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    syncWidgetStates();
-  }
-
   void simulateHover(bool hovered) {
     updateHoverState(hovered, widget.onHoverChange);
   }
@@ -65,7 +59,6 @@ class _TestWidgetWithStatesMixinState extends State<TestWidgetWithStatesMixin>
   // Public wrapper methods for protected state-modifying methods
   bool testUpdateState(WidgetState state, bool value) => updateState(state, value);
   bool testUpdateDisabledState(bool value) => updateDisabledState(value);
-  void testSyncWidgetStates() => syncWidgetStates();
 
   @override
   Widget build(BuildContext context) => Container(
@@ -124,7 +117,7 @@ void main() {
         expect(state.isEnabled, isFalse);
       });
 
-      testWidgets('syncWidgetStates updates states when widget changes', (tester) async {
+      testWidgets('an update re-derives states from the widget', (tester) async {
         Widget buildWidget(bool isDisabled) => MaterialApp(
           home: TestWidgetWithStatesMixin(isDisabled: isDisabled, initialStates: const {WidgetState.hovered}),
         );
@@ -509,14 +502,76 @@ void main() {
       // Call updateState on unmounted widget - should not call setState
       expect(() => state.testUpdateState(WidgetState.hovered, true), returnsNormally);
     });
-
-    testWidgets('syncWidgetStates calls initializeWidgetStates', (tester) async {
-      await tester.pumpWidget(const MaterialApp(home: TestWidgetWithStatesMixin()));
-
-      final state = tester.state<_TestWidgetWithStatesMixinState>(find.byType(TestWidgetWithStatesMixin));
-
-      // Call syncWidgetStates - should execute without error
-      expect(() => state.testSyncWidgetStates(), returnsNormally);
-    });
   });
+
+  testWidgets('initializeWidgetStates runs again when the widget updates, as documented', (tester) async {
+    await tester.pumpWidget(const _DocHost(enabled: true));
+    expect(find.text('enabled'), findsOneWidget);
+    await tester.pumpWidget(const _DocHost(enabled: false));
+    expect(find.text('disabled'), findsOneWidget);
+  });
+
+  testWidgets('a state callback from a host out of the tree waits for the end of the frame', (tester) async {
+    final presses = <bool>[];
+    final host = GlobalKey<_TestWidgetWithStatesMixinState>();
+    late _TestWidgetWithStatesMixinState removed;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: _ReleaseOnDispose(
+          onDispose: () => removed.simulatePress(false),
+          child: TestWidgetWithStatesMixin(key: host, onPressChange: presses.add),
+        ),
+      ),
+    );
+    removed = host.currentState!..simulatePress(true);
+    expect(presses, [true]);
+
+    // The release arrives while the tree unmounts, as a cancelled gesture
+    // recognizer reports it; the callback runs once the tree is unlocked.
+    await tester.pumpWidget(const SizedBox());
+    expect(presses, [true, false]);
+    expect(removed.isPressed, isFalse);
+  });
+}
+
+class _DocHost extends StatefulWidget {
+  const _DocHost({required this.enabled});
+
+  final bool enabled;
+
+  @override
+  State<_DocHost> createState() => _DocHostState();
+}
+
+class _DocHostState extends State<_DocHost> with WidgetStatesMixin<_DocHost> {
+  @override
+  void initializeWidgetStates() {
+    updateDisabledState(!widget.enabled);
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(isDisabled ? 'disabled' : 'enabled', textDirection: TextDirection.ltr);
+}
+
+/// Calls [onDispose] when it is disposed, after its child was.
+class _ReleaseOnDispose extends StatefulWidget {
+  const _ReleaseOnDispose({required this.onDispose, required this.child});
+
+  final VoidCallback onDispose;
+  final Widget child;
+
+  @override
+  State<_ReleaseOnDispose> createState() => _ReleaseOnDisposeState();
+}
+
+class _ReleaseOnDisposeState extends State<_ReleaseOnDispose> {
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

@@ -194,6 +194,109 @@ void main() {
       expect(outer.offset, 0);
     });
 
+    testWidgets('reveals an item through two nested lists on the same axis', (tester) async {
+      final nodes = List.generate(10, (i) => FocusNode(debugLabel: 'item $i'));
+      final outer = ScrollController();
+      final inner = ScrollController();
+      addTearDown(() {
+        outer.dispose();
+        inner.dispose();
+        for (final node in nodes) {
+          node.dispose();
+        }
+      });
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 300,
+              height: 300,
+              child: ListView(
+                scrollCacheExtent: const ScrollCacheExtent.pixels(5000),
+                controller: outer,
+                children: [
+                  const SizedBox(height: 250),
+                  SizedBox(
+                    height: 200,
+                    child: ListView(
+                      scrollCacheExtent: const ScrollCacheExtent.pixels(5000),
+                      controller: inner,
+                      children: [for (final node in nodes) Focus(focusNode: node, child: const SizedBox(height: 100))],
+                    ),
+                  ),
+                  const SizedBox(height: 1000),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      requestFocusInView(nodes[7]);
+      await tester.pump();
+
+      final item = nodes[7].rect;
+      expect(inner.offset, 600);
+      expect(outer.offset, 150);
+      expect(const Rect.fromLTWH(0, 0, 300, 300).intersect(item), item, reason: 'the focused item is off screen');
+
+      // And back up: the outer list reveals the inner list's new top.
+      requestFocusInView(nodes[0]);
+      await tester.pump();
+      expect(inner.offset, 0);
+      expect(outer.offset, 150);
+      expect(nodes[0].rect.top, 100);
+    });
+
+    testWidgets('reveals an item through nested reversed lists', (tester) async {
+      final nodes = List.generate(10, (i) => FocusNode(debugLabel: 'item $i'));
+      final outer = ScrollController();
+      addTearDown(() {
+        outer.dispose();
+        for (final node in nodes) {
+          node.dispose();
+        }
+      });
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 300,
+              height: 300,
+              child: ListView(
+                scrollCacheExtent: const ScrollCacheExtent.pixels(5000),
+                controller: outer,
+                reverse: true,
+                children: [
+                  const SizedBox(height: 250),
+                  SizedBox(
+                    height: 200,
+                    child: ListView(
+                      scrollCacheExtent: const ScrollCacheExtent.pixels(5000),
+                      reverse: true,
+                      children: [for (final node in nodes) Focus(focusNode: node, child: const SizedBox(height: 100))],
+                    ),
+                  ),
+                  const SizedBox(height: 1000),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      requestFocusInView(nodes[7]);
+      await tester.pump();
+
+      final item = nodes[7].rect;
+      expect(outer.offset, 150);
+      expect(const Rect.fromLTWH(0, 0, 300, 300).intersect(item), item, reason: 'the focused item is off screen');
+    });
+
     testWidgets('only focuses a node that has no context yet', (tester) async {
       final node = _nodes(1).single;
       await tester.pumpWidget(_host(const SizedBox()));

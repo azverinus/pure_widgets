@@ -49,7 +49,9 @@ class PureButtonIntentActions {
 
   /// The [shortcuts] without key repeats: a held key activates once. Repeats
   /// are consumed here, so they do not reach an enclosing activation shortcut
-  /// (such as `WidgetsApp`'s) that would invoke [actions] again.
+  /// (such as `WidgetsApp`'s) that would invoke [actions] again. That covers
+  /// Select and Game Button A too, which only `WidgetsApp` binds. Repeats with
+  /// a modifier pass through, as their key down did.
   Map<ShortcutActivator, Intent> get nonRepeatingShortcuts => _buttonShortcutsNoRepeat;
 
   Map<Type, Action<Intent>> actions({required VoidCallback onPressed}) => <Type, Action<Intent>>{
@@ -124,6 +126,12 @@ class PureTabIntentActions {
 
 // Intent helpers for menu and overlay collection widgets
 
+/// Bindings for an overlay panel: Escape closes it, Arrow Up and Down move
+/// through its items, Home and End jump to the first and last.
+///
+/// A text field in the panel keeps the keys it edits with: Home and End
+/// always, Arrow Up and Down when it is multiline. A single-line field lets
+/// the arrows move on to the items, so a filter field can lead into a list.
 class PureMenuIntentActions {
   const PureMenuIntentActions();
 
@@ -135,11 +143,54 @@ class PureMenuIntentActions {
     required VoidCallback onLastFocus,
   }) => <Type, Action<Intent>>{
     DismissIntent: CallbackAction<DismissIntent>(onInvoke: (_) => onDismiss()),
-    NextFocusIntent: NextFocusAction(),
-    PreviousFocusIntent: PreviousFocusAction(),
-    _FirstFocusIntent: CallbackAction<_FirstFocusIntent>(onInvoke: (_) => onFirstFocus()),
-    _LastFocusIntent: CallbackAction<_LastFocusIntent>(onInvoke: (_) => onLastFocus()),
+    NextFocusIntent: _YieldToTextAction<NextFocusIntent>((_) => primaryFocus?.nextFocus(), multilineOnly: true),
+    PreviousFocusIntent: _YieldToTextAction<PreviousFocusIntent>(
+      (_) => primaryFocus?.previousFocus(),
+      multilineOnly: true,
+    ),
+    _FirstFocusIntent: _YieldToTextAction<_FirstFocusIntent>((_) => onFirstFocus()),
+    _LastFocusIntent: _YieldToTextAction<_LastFocusIntent>((_) => onLastFocus()),
+    // A nested RawMenuAnchor binds the arrows around its trigger to
+    // directional focus. Inside the panel, up and down follow the panel's
+    // order and wrap like they do from any other item.
+    DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(
+      onInvoke: (intent) => switch (intent.direction) {
+        TraversalDirection.up => primaryFocus?.previousFocus(),
+        TraversalDirection.down => primaryFocus?.nextFocus(),
+        TraversalDirection.left || TraversalDirection.right => primaryFocus?.focusInDirection(intent.direction),
+      },
+    ),
   };
+}
+
+/// Runs [onInvoke] unless focus is in a text field that edits with the key.
+///
+/// Disabled, the shortcut passes the key on to the text field's own editing
+/// shortcuts.
+class _YieldToTextAction<T extends Intent> extends Action<T> {
+  _YieldToTextAction(this.onInvoke, {this.multilineOnly = false});
+
+  final void Function(T intent) onInvoke;
+
+  /// Yield only to a field with more than one line.
+  final bool multilineOnly;
+
+  @override
+  bool isEnabled(T intent, [BuildContext? context]) {
+    final field = primaryFocus?.context?.findAncestorStateOfType<EditableTextState>();
+    if (field == null) {
+      return true;
+    }
+
+    return multilineOnly && field.widget.maxLines == 1;
+  }
+
+  @override
+  Object? invoke(T intent) {
+    onInvoke(intent);
+
+    return null;
+  }
 }
 
 // Intent helpers for menu bars
@@ -245,9 +296,13 @@ const Map<ShortcutActivator, Intent> _buttonShortcutsNoRepeat = <ShortcutActivat
   _KeyRepeatActivator(LogicalKeyboardKey.enter): _KeyRepeatIntent(),
   _KeyRepeatActivator(LogicalKeyboardKey.space): _KeyRepeatIntent(),
   _KeyRepeatActivator(LogicalKeyboardKey.numpadEnter): _KeyRepeatIntent(),
+  // WidgetsApp.defaultShortcuts binds these to ActivateIntent with repeats.
+  _KeyRepeatActivator(LogicalKeyboardKey.select): _KeyRepeatIntent(),
+  _KeyRepeatActivator(LogicalKeyboardKey.gameButtonA): _KeyRepeatIntent(),
 };
 
-/// Matches only the key-repeat events of [trigger].
+/// Matches only the unmodified key-repeat events of [trigger], as a
+/// [SingleActivator] without modifiers matches its key down.
 class _KeyRepeatActivator extends ShortcutActivator {
   const _KeyRepeatActivator(this.trigger);
 
@@ -257,7 +312,13 @@ class _KeyRepeatActivator extends ShortcutActivator {
   Iterable<LogicalKeyboardKey> get triggers => <LogicalKeyboardKey>[trigger];
 
   @override
-  bool accepts(KeyEvent event, HardwareKeyboard state) => event is KeyRepeatEvent && event.logicalKey == trigger;
+  bool accepts(KeyEvent event, HardwareKeyboard state) =>
+      event is KeyRepeatEvent &&
+      event.logicalKey == trigger &&
+      !state.isControlPressed &&
+      !state.isAltPressed &&
+      !state.isMetaPressed &&
+      !state.isShiftPressed;
 
   @override
   String debugDescribeKeys() => 'repeat of ${trigger.debugName}';
