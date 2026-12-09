@@ -1,10 +1,41 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-// The barrel exports nothing yet; importing it checks that it compiles.
-// ignore: unused_import
 import 'package:pure_widgets/pure_widgets.dart';
 
+class _State extends PureState {
+  _State({required super.states});
+}
+
+class _Host extends StatefulWidget {
+  const _Host();
+
+  @override
+  State<_Host> createState() => _HostState();
+}
+
+class _HostState extends State<_Host> with WidgetStatesMixin<_Host>, FocusNodeMixin<_Host> {
+  @override
+  FocusNode? get widgetProvidedNode => null;
+
+  @override
+  Widget build(BuildContext context) => PureStateScope<_State>(
+    value: _State(states: widgetStates),
+    child: PureFocusableDetector(
+      focusNode: effectiveFocusNode,
+      child: ConditionalBuilder(
+        condition: PlatformResolver.resolve(fallback: true),
+        builder: (child) => HitTestableContainer(child: child),
+        child: const SizedBox(),
+      ),
+    ),
+  );
+}
+
 void main() {
-  test('the package library compiles', () {
-    expect(true, isTrue);
+  testWidgets('the barrel exports the foundation', (tester) async {
+    await tester.pumpWidget(const _Host());
+
+    expect(find.byType(PureFocusableDetector), findsOneWidget);
+    expect(find.byType(HitTestableContainer), findsOneWidget);
   });
 }

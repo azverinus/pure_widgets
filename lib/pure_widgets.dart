@@ -1,6 +1,15 @@
 /// Headless Flutter widgets: behaviour, state, focus, keyboard and
 /// accessibility, with no visual styling.
 ///
-/// Every public symbol carries the `Pure` prefix. The package is under
-/// construction; widgets are exported here as they land.
+/// Widgets and their state types carry the `Pure` prefix; utilities and mixins
+/// keep plain names. The package is under construction; widgets are exported
+/// here as they land.
 library;
+
+export 'src/state/focusable_detector.dart';
+export 'src/state/pure_state.dart';
+export 'src/state/state_mixins.dart';
+export 'src/state/state_scope.dart' hide PureStateScopeBuilder;
+export 'src/utils/conditional_builder.dart';
+export 'src/utils/hit_testable_container.dart';
+export 'src/utils/platform_resolver.dart';
