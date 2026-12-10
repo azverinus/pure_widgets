@@ -1,6 +1,9 @@
 import 'dart:async' show scheduleMicrotask;
 
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/widgets.dart';
+
+import '../utils/merge_pure_button_semantics.dart';
 
 /// Lets a trigger reverse an exit animation instead of closing again.
 ///
@@ -50,6 +53,7 @@ class OverlayTriggerScope extends InheritedWidget {
 /// key the panel content with [overlayContentKey].
 mixin OverlayStateMixin<T extends StatefulWidget> on State<T> {
   bool _selectionMadeDuringSession = false;
+  GlobalKey? _callerTriggerSemanticsKey;
 
   // Bumped on every open so a restore queued by an earlier close can tell the
   // panel was reopened before it ran.
@@ -65,6 +69,55 @@ mixin OverlayStateMixin<T extends StatefulWidget> on State<T> {
   /// Whether a selection was made during the current session.
   @protected
   bool get selectionMadeDuringSession => _selectionMadeDuringSession;
+
+  /// Keeps the portal's traversal-parent identifier on its own anchor.
+  ///
+  /// An excluded or caller-owned trigger can leave an unlabeled portal
+  /// annotation that would otherwise merge with a sibling portal's.
+  @protected
+  Widget buildAnchorSemantics(Widget anchor, {required bool groupTrigger, required bool excluded}) =>
+      Semantics(container: excluded || groupTrigger || !MergePureButtonSemantics.isRequested(context), child: anchor);
+
+  /// Keeps caller-owned semantics together without merging the controls.
+  @protected
+  Widget buildTriggerSemantics(Widget trigger, {required bool groupTrigger, required bool excluded}) =>
+      ExcludeSemantics(
+        excluding: excluded,
+        child: groupTrigger
+            ? Semantics(
+                key: _callerTriggerSemanticsKey ??= GlobalKey(debugLabel: 'overlay trigger semantics'),
+                container: true,
+                explicitChildNodes: true,
+                sortKey: const OrdinalSortKey(0),
+                child: trigger,
+              )
+            : trigger,
+      );
+
+  /// Orders a panel after the caller-owned trigger subtree.
+  @protected
+  Widget buildPanelSemantics(Widget panel, {required bool groupTrigger}) {
+    if (!groupTrigger) {
+      return panel;
+    }
+    // OverlayPortal wraps the full-view panel in a traversal child node. Its
+    // sort key must land on that node, which only merges configurations with
+    // the same traversal child identifier. Read the identifier from the
+    // portal's anchor annotation rather than depending on its private state.
+    Object? identifier;
+    _callerTriggerSemanticsKey?.currentContext?.visitAncestorElements((element) {
+      final ancestor = element.widget;
+      if (ancestor is Semantics && ancestor.properties.traversalParentIdentifier != null) {
+        identifier = ancestor.properties.traversalParentIdentifier;
+        return false;
+      }
+      return ancestor is! OverlayPortal;
+    });
+
+    return identifier == null
+        ? panel
+        : Semantics(traversalChildIdentifier: identifier, sortKey: const OrdinalSortKey(1), child: panel);
+  }
 
   /// Forwards the request with a guarded show when reversing a held exit.
   ///

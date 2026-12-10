@@ -44,6 +44,24 @@ void main() {
   }
 
   group('PureMenu Semantics', () {
+    testWidgets('the menu panel follows its trigger in accessibility traversal', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(buildTestApp(buildPureMenu()));
+
+      final trigger = find.semantics.byLabel('Show Menu');
+      tester.semantics.tap(trigger);
+      await tester.pumpAndSettle();
+
+      final parentId = trigger.evaluate().single.getSemanticsData().traversalParentIdentifier;
+      expect(parentId, isNotNull);
+      final panel = collectSemanticsNodes(
+        semanticsRootOf(tester),
+        (node) => node.getSemanticsData().traversalChildIdentifier == parentId,
+      ).single;
+      expect(findSemanticsNode(panel, (node) => node.getSemanticsData().label == 'Item 1'), isNotNull);
+      handle.dispose();
+    });
+
     testWidgets('menu trigger button semantics', (tester) async {
       final handle = tester.ensureSemantics();
 

@@ -24,6 +24,19 @@ class SemanticsUpdateSpyBinding extends AutomatedTestWidgetsFlutterBinding {
 
   Iterable<SerializedSemanticsNode> get nodes => _tree.values;
 
+  Iterable<SerializedSemanticsNode> get nodesInTraversalOrder => _traverse(0);
+
+  Iterable<SerializedSemanticsNode> _traverse(int id) sync* {
+    final node = _tree[id];
+    if (node == null) {
+      return;
+    }
+    yield node;
+    for (final child in node.childrenInTraversalOrder) {
+      yield* _traverse(child);
+    }
+  }
+
   /// Nodes sent in an update that were not reachable from the root node once
   /// that update was applied, described as `#id "label" in update N`.
   List<String> get detachedNodes => List.unmodifiable(_detachedNodes);

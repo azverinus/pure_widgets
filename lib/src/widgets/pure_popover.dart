@@ -418,7 +418,7 @@ class _PurePopoverState extends State<PurePopover> with WidgetStatesMixin<PurePo
     );
   }
 
-  Widget _buildChildOwnedTrigger(FocusNode node, {required bool isOpen, required bool ownsSemantics}) {
+  Widget _buildChildOwnedTrigger(FocusNode node, {required bool isOpen}) {
     final content = PureStateScopeBuilder(
       value: PurePopoverState(states: widgetStates, isOpen: isOpen),
       builder: widget.builder,
@@ -445,7 +445,6 @@ class _PurePopoverState extends State<PurePopover> with WidgetStatesMixin<PurePo
     // so the node states its focus itself.
     final labelled = widget.semanticLabel != null;
     trigger = Semantics(
-      container: ownsSemantics,
       enabled: true,
       button: true,
       expanded: isOpen,
@@ -473,7 +472,7 @@ class _PurePopoverState extends State<PurePopover> with WidgetStatesMixin<PurePo
     );
   }
 
-  Widget _buildTrigger(BuildContext context, {required bool isOpen}) {
+  Widget _buildTrigger({required bool isOpen}) {
     if (!widget.openOnTap) {
       return PureStateScopeBuilder(
         value: PurePopoverState(states: const <WidgetState>{}, isOpen: isOpen),
@@ -482,19 +481,15 @@ class _PurePopoverState extends State<PurePopover> with WidgetStatesMixin<PurePo
       );
     }
 
-    final ownsSemantics = !MergePureButtonSemantics.isRequested(context);
     final childOwnedNode = _childOwnedTriggerNode;
     if (childOwnedNode != null) {
-      return _buildChildOwnedTrigger(childOwnedNode, isOpen: isOpen, ownsSemantics: ownsSemantics);
+      return _buildChildOwnedTrigger(childOwnedNode, isOpen: isOpen);
     }
 
     // A Focus child whose node is not the trigger's must not add a tab stop.
     final child = _childIsFocus ? ExcludeFocusTraversal(child: widget.child!) : widget.child;
 
-    // The trigger node owns the semantics; the button merges into it, so the
-    // expanded state, label, actions and focus share one node.
     return Semantics(
-      container: ownsSemantics,
       expanded: isOpen,
       child: MergePureButtonSemantics(
         child: PureButton(
@@ -515,7 +510,9 @@ class _PurePopoverState extends State<PurePopover> with WidgetStatesMixin<PurePo
   @override
   Widget build(BuildContext context) {
     final nested = MenuController.maybeOf(context) != null;
-    final result = RawMenuAnchor(
+    // A caller can give the trigger's semantics to an enclosing control.
+    final groupTrigger = !widget.openOnTap && !MergePureButtonSemantics.isRequested(context);
+    final anchor = RawMenuAnchor(
       controller: _menuController,
       childFocusNode: _returnNode,
       // An outside tap that closes nothing must reach the widget under it. All
@@ -531,24 +528,33 @@ class _PurePopoverState extends State<PurePopover> with WidgetStatesMixin<PurePo
       overlayBuilder: (context, info) {
         final anchored = AnchoredOverlay.anchorInfo(context, info, anchorKey: widget.anchorKey);
 
-        return AnchoredOverlay(
-          info: anchored,
-          positioning: widget.positioning,
-          constrainToAvailableSpace: widget.constrainToAvailableSpace,
-          closeOnTapOutside: widget.closeOnClickOutside,
-          initialFocusNode: widget.initialFocusNode,
-          avoidViewInsets: widget.avoidViewInsets,
-          child: KeyedSubtree(key: overlayContentKey, child: widget.popoverBuilder(context, anchored)),
+        return buildPanelSemantics(
+          AnchoredOverlay(
+            info: anchored,
+            positioning: widget.positioning,
+            constrainToAvailableSpace: widget.constrainToAvailableSpace,
+            closeOnTapOutside: widget.closeOnClickOutside,
+            initialFocusNode: widget.initialFocusNode,
+            avoidViewInsets: widget.avoidViewInsets,
+            child: KeyedSubtree(key: overlayContentKey, child: widget.popoverBuilder(context, anchored)),
+          ),
+          groupTrigger: groupTrigger,
         );
       },
       // The trigger reads the open state from RawMenuAnchor's inherited scope,
       // so only this subtree rebuilds when the panel opens or closes.
       child: Builder(
-        builder: (context) =>
-            _buildTrigger(context, isOpen: MenuController.maybeIsOpenOf(context) ?? _menuController.isOpen),
+        builder: (context) {
+          final isOpen = MenuController.maybeIsOpenOf(context) ?? _menuController.isOpen;
+          return buildTriggerSemantics(
+            _buildTrigger(isOpen: isOpen),
+            groupTrigger: groupTrigger,
+            excluded: widget.excludeSemantics,
+          );
+        },
       ),
     );
 
-    return widget.excludeSemantics ? ExcludeSemantics(child: result) : result;
+    return buildAnchorSemantics(anchor, groupTrigger: groupTrigger, excluded: widget.excludeSemantics);
   }
 }

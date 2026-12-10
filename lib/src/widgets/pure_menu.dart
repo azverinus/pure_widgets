@@ -1071,7 +1071,7 @@ class _PureMenuState<T> extends State<PureMenu<T>> with OverlayStateMixin<PureMe
     }
   }
 
-  Widget _buildTrigger(BuildContext context, {required bool isOpen}) {
+  Widget _buildTrigger({required bool isOpen}) {
     if (!widget.openOnTap) {
       final control = PureStateScopeBuilder(
         value: PureMenuState(states: const <WidgetState>{}, isOpen: isOpen),
@@ -1079,17 +1079,15 @@ class _PureMenuState<T> extends State<PureMenu<T>> with OverlayStateMixin<PureMe
         child: widget.child,
       );
 
-      return widget.excludeSemantics
-          ? ExcludeSemantics(child: control)
-          // One node for the caller's control that also states the expanded
-          // state. A live region inside the control merges into that node too:
-          // Flutter 3.50 merges every node under a merge boundary.
-          : MergeSemantics(
-              child: Semantics(
-                expanded: isOpen,
-                child: MergePureButtonSemantics(child: control),
-              ),
-            );
+      // One node for the caller's control that also states the expanded
+      // state. A live region inside the control merges into that node too:
+      // Flutter 3.50 merges every node under a merge boundary.
+      return MergeSemantics(
+        child: Semantics(
+          expanded: isOpen,
+          child: MergePureButtonSemantics(child: control),
+        ),
+      );
     }
 
     final button = PureButton(
@@ -1103,14 +1101,9 @@ class _PureMenuState<T> extends State<PureMenu<T>> with OverlayStateMixin<PureMe
       ),
       child: widget.child,
     );
-    if (widget.excludeSemantics) {
-      return ExcludeSemantics(child: button);
-    }
-
     // The trigger node owns the semantics; the button merges into it, so the
     // expanded state, label, actions and focus share one node.
     return Semantics(
-      container: !MergePureButtonSemantics.isRequested(context),
       expanded: isOpen,
       child: MergePureButtonSemantics(child: button),
     );
@@ -1150,8 +1143,9 @@ class _PureMenuState<T> extends State<PureMenu<T>> with OverlayStateMixin<PureMe
   Widget build(BuildContext context) {
     _parentMenu = _PureMenuScope.maybeOf<T>(context);
     final nested = MenuController.maybeOf(context) != null;
+    final groupTrigger = !widget.openOnTap;
 
-    return RawMenuAnchor(
+    final anchor = RawMenuAnchor(
       controller: widget.controller,
       childFocusNode: _triggerNode,
       // An outside tap that closes nothing must reach the widget under it. All
@@ -1164,7 +1158,7 @@ class _PureMenuState<T> extends State<PureMenu<T>> with OverlayStateMixin<PureMe
       onClose: _handleClose,
       onOpenRequested: _handleOpenRequested,
       onCloseRequested: _handleCloseRequested,
-      overlayBuilder: (context, info) => _buildPanel(context, info),
+      overlayBuilder: (context, info) => buildPanelSemantics(_buildPanel(context, info), groupTrigger: groupTrigger),
       // The trigger reads the open state from RawMenuAnchor's inherited scope,
       // so only this subtree rebuilds when the panel opens or closes.
       child: Builder(
@@ -1186,10 +1180,16 @@ class _PureMenuState<T> extends State<PureMenu<T>> with OverlayStateMixin<PureMe
                   },
                 ),
             },
-            child: _buildTrigger(context, isOpen: isOpen),
+            child: buildTriggerSemantics(
+              _buildTrigger(isOpen: isOpen),
+              groupTrigger: groupTrigger,
+              excluded: widget.excludeSemantics,
+            ),
           );
         },
       ),
     );
+
+    return buildAnchorSemantics(anchor, groupTrigger: groupTrigger, excluded: widget.excludeSemantics);
   }
 }

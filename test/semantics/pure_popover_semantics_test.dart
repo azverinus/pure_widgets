@@ -33,6 +33,24 @@ void main() {
   );
 
   group('PurePopover Semantics', () {
+    testWidgets('the popover panel follows its trigger in accessibility traversal', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(buildTestApp(buildPurePopover()));
+
+      final trigger = find.semantics.byLabel('Show Menu');
+      tester.semantics.tap(trigger);
+      await tester.pumpAndSettle();
+
+      final parentId = trigger.evaluate().single.getSemanticsData().traversalParentIdentifier;
+      expect(parentId, isNotNull);
+      final panel = collectSemanticsNodes(
+        semanticsRootOf(tester),
+        (node) => node.getSemanticsData().traversalChildIdentifier == parentId,
+      ).single;
+      expect(findSemanticsNode(panel, (node) => node.getSemanticsData().label == 'Menu Item 1'), isNotNull);
+      handle.dispose();
+    });
+
     testWidgets('basic popover trigger semantics', (tester) async {
       final handle = tester.ensureSemantics();
 
