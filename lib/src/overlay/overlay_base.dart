@@ -10,7 +10,9 @@ import 'package:flutter/widgets.dart';
 /// toggles on [MenuController.isOpen] would then ask to close again. The code
 /// that runs the animation wraps exactly one anchor in this scope, and the
 /// trigger asks [shouldReopen] before closing: when it returns true, the
-/// trigger opens instead, which reverses the exit.
+/// trigger sends an open request to the animation. The animation's
+/// `onOpenRequested` should cancel the pending hide and reverse the exit.
+/// Its `showOverlay` callback leaves a still-visible panel in place.
 ///
 /// ```dart
 /// OverlayTriggerScope(
@@ -63,6 +65,32 @@ mixin OverlayStateMixin<T extends StatefulWidget> on State<T> {
   /// Whether a selection was made during the current session.
   @protected
   bool get selectionMadeDuringSession => _selectionMadeDuringSession;
+
+  /// Forwards the request with a guarded show when reversing a held exit.
+  ///
+  /// Showing an already-visible [RawMenuAnchor] would close it and start a
+  /// new session. If the exit finishes while the caller is deciding, showing
+  /// the now-closed panel is a normal open. Read [isOpen] from the current
+  /// controller because the caller can replace it while a show is deferred.
+  @protected
+  void handleOpenRequested({
+    required bool Function() isOpen,
+    required Offset? position,
+    required VoidCallback showOverlay,
+    required RawMenuAnchorOpenRequestedCallback? onOpenRequested,
+    bool closeHeld = false,
+  }) {
+    final reversingExit =
+        isOpen() && position == null && (closeHeld || OverlayTriggerScope.shouldReopen(context, widget));
+    final show = reversingExit
+        ? () {
+            if (mounted && !isOpen()) {
+              showOverlay();
+            }
+          }
+        : showOverlay;
+    onOpenRequested == null ? show() : onOpenRequested(position, show);
+  }
 
   /// Starts a selection session and invokes [onOpen].
   @protected

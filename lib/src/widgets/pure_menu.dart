@@ -1036,6 +1036,15 @@ class _PureMenuState<T> extends State<PureMenu<T>> with OverlayStateMixin<PureMe
   void _handleClose() =>
       handleClose(onClose: widget.onClose, onCanceled: widget.onCanceled, triggerFocusNode: _triggerNode);
 
+  void _handleOpenRequested(Offset? position, VoidCallback showOverlay) {
+    handleOpenRequested(
+      isOpen: () => widget.controller.isOpen,
+      position: position,
+      showOverlay: showOverlay,
+      onOpenRequested: widget.onOpenRequested,
+    );
+  }
+
   void _handleCloseRequested(VoidCallback hideOverlay) {
     handleCloseRequested(
       controller: widget.controller,
@@ -1153,7 +1162,7 @@ class _PureMenuState<T> extends State<PureMenu<T>> with OverlayStateMixin<PureMe
       useRootOverlay: widget.useRootOverlay,
       onOpen: _handleOpen,
       onClose: _handleClose,
-      onOpenRequested: widget.onOpenRequested ?? (_, showOverlay) => showOverlay(),
+      onOpenRequested: _handleOpenRequested,
       onCloseRequested: _handleCloseRequested,
       overlayBuilder: (context, info) => _buildPanel(context, info),
       // The trigger reads the open state from RawMenuAnchor's inherited scope,

@@ -2203,14 +2203,28 @@ void main() {
       });
     }
 
-    testWidgets('the trigger reopens a panel held open by an exit', (tester) async {
+    testWidgets('reversing a held exit keeps the select open without lifecycle callbacks', (tester) async {
+      final lifecycle = <String>[];
+      final openChanges = <bool>[];
       var exiting = false;
       VoidCallback? pendingHide;
-      late final Widget selectWidget = fruitSelect(
+      final selectWidget = PureSelect<String>(
+        onChanged: (_) {},
+        onOpen: () => lifecycle.add('open'),
+        onClose: () => lifecycle.add('close'),
+        onCanceled: () => lifecycle.add('canceled'),
+        onOpenChanged: openChanges.add,
+        onOpenRequested: (_, show) {
+          pendingHide = null;
+          exiting = false;
+          show();
+        },
         onCloseRequested: (hide) {
           exiting = true;
           pendingHide = hide;
         },
+        overlayBuilder: (context, info) => const PureSelectOption(value: 'apple', child: Text('APPLE')),
+        child: const Text('Fruit'),
       );
       await tester.pumpMaterialWidget(
         Center(
@@ -2223,13 +2237,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(pendingHide, isNotNull);
       expect(find.text('APPLE'), findsOneWidget);
+      expect(openChanges, [true]);
+      expect(lifecycle, ['open']);
 
-      // A tap during the exit opens again instead of asking to close.
-      pendingHide = null;
       await tester.tap(find.text('Fruit'));
       await tester.pumpAndSettle();
       expect(pendingHide, isNull);
       expect(find.text('APPLE'), findsOneWidget);
+      expect(openChanges, [true]);
+      expect(lifecycle, ['open']);
     });
   });
 
@@ -2256,6 +2272,8 @@ void main() {
       String? value,
       bool? open,
       ValueChanged<bool>? onOpenChanged,
+      VoidCallback? onOpen,
+      VoidCallback? onClose,
       FocusNode? triggerFocusNode,
       RawMenuAnchorOpenRequestedCallback? onOpenRequested,
       RawMenuAnchorCloseRequestedCallback? onCloseRequested,
@@ -2264,6 +2282,8 @@ void main() {
       onChanged: (_) {},
       open: open,
       onOpenChanged: onOpenChanged,
+      onOpen: onOpen,
+      onClose: onClose,
       triggerFocusNode: triggerFocusNode,
       onOpenRequested: onOpenRequested,
       onCloseRequested: onCloseRequested,
@@ -2305,6 +2325,7 @@ void main() {
       late StateSetter setOwner;
       VoidCallback? pendingHide;
       var openRequests = 0;
+      final lifecycle = <String>[];
       await tester.pumpMaterialWidget(
         StatefulBuilder(
           builder: (context, setState) {
@@ -2313,6 +2334,8 @@ void main() {
             return Center(
               child: fruitSelect(
                 open: open,
+                onOpen: () => lifecycle.add('open'),
+                onClose: () => lifecycle.add('close'),
                 onOpenChanged: (value) => setState(() => open = value),
                 onOpenRequested: (position, show) {
                   openRequests++;
@@ -2336,7 +2359,9 @@ void main() {
       setOwner(() => open = true);
       await tester.pumpAndSettle();
       expect(openRequests, 2, reason: 'the owner reopening reaches onOpenRequested');
+      expect(pendingHide, isNull);
       expect(find.text('APPLE'), findsOneWidget);
+      expect(lifecycle, ['open']);
     });
 
     testWidgets('controlled: a held exit that finishes after the owner reopened opens again', (tester) async {

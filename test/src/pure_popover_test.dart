@@ -1542,13 +1542,23 @@ void main() {
       expect(trigger.hasFocus, isFalse);
     });
 
-    testWidgets('the trigger reopens a panel held open by an exit', (tester) async {
+    testWidgets('reversing a held exit keeps the popover open without lifecycle callbacks', (tester) async {
       var exiting = false;
       var closeRequests = 0;
+      VoidCallback? pendingHide;
+      final lifecycle = <String>[];
       final popover = PurePopover(
+        onOpen: () => lifecycle.add('open'),
+        onClose: () => lifecycle.add('close'),
+        onOpenRequested: (_, show) {
+          pendingHide = null;
+          exiting = false;
+          show();
+        },
         onCloseRequested: (hide) {
           // An exit animation that has not finished yet.
           closeRequests++;
+          pendingHide = hide;
           exiting = true;
         },
         popoverBuilder: (context, info) => const Text('Content'),
@@ -1565,13 +1575,65 @@ void main() {
       await tester.tap(find.text('Trigger'));
       await tester.pumpAndSettle();
       expect(closeRequests, 1);
+      expect(pendingHide, isNotNull);
       expect(find.text('Content'), findsOneWidget);
+      expect(lifecycle, ['open']);
 
-      // While exiting, the trigger opens instead of asking to close again.
       await tester.tap(find.text('Trigger'));
       await tester.pumpAndSettle();
       expect(closeRequests, 1);
+      expect(pendingHide, isNull);
       expect(find.text('Content'), findsOneWidget);
+      expect(lifecycle, ['open']);
+
+      await tester.tap(find.text('Trigger'));
+      pendingHide!();
+      await tester.pumpAndSettle();
+      expect(find.text('Content'), findsNothing);
+      expect(lifecycle, ['open', 'close']);
+    });
+
+    testWidgets('a deferred reversal opens the popover if the exit already finished', (tester) async {
+      var exiting = false;
+      late VoidCallback show;
+      late VoidCallback hide;
+      final lifecycle = <String>[];
+      await tester.pumpMaterialWidget(
+        Center(
+          child: OverlayTriggerScope(
+            isExiting: () => exiting,
+            child: PurePopover(
+              onOpen: () => lifecycle.add('open'),
+              onClose: () => lifecycle.add('close'),
+              onOpenRequested: (_, showOverlay) => show = showOverlay,
+              onCloseRequested: (hideOverlay) {
+                exiting = true;
+                hide = hideOverlay;
+              },
+              popoverBuilder: (context, info) => const Text('Content'),
+              child: const Text('Trigger'),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Trigger'));
+      final initialShow = show;
+      initialShow();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Trigger'));
+      await tester.tap(find.text('Trigger'));
+      expect(show, isNot(same(initialShow)));
+
+      hide();
+      exiting = false;
+      await tester.pumpAndSettle();
+      expect(find.text('Content'), findsNothing);
+
+      show();
+      await tester.pumpAndSettle();
+      expect(find.text('Content'), findsOneWidget);
+      expect(lifecycle, ['open', 'close', 'open']);
     });
 
     testWidgets('a scope around another widget does not make the trigger reopen', (tester) async {

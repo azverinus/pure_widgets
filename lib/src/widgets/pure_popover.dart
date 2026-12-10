@@ -401,6 +401,15 @@ class _PurePopoverState extends State<PurePopover> with WidgetStatesMixin<PurePo
 
   void _handleClose() => handleClose(onClose: widget.onClose, triggerFocusNode: _returnNode);
 
+  void _handleOpenRequested(Offset? position, VoidCallback showOverlay) {
+    handleOpenRequested(
+      isOpen: () => _menuController.isOpen,
+      position: position,
+      showOverlay: showOverlay,
+      onOpenRequested: widget.onOpenRequested,
+    );
+  }
+
   void _handleCloseRequested(VoidCallback hideOverlay) {
     handleCloseRequested(
       controller: _menuController,
@@ -517,7 +526,7 @@ class _PurePopoverState extends State<PurePopover> with WidgetStatesMixin<PurePo
       useRootOverlay: widget.useRootOverlay,
       onOpen: _handleOpen,
       onClose: _handleClose,
-      onOpenRequested: widget.onOpenRequested ?? (_, showOverlay) => showOverlay(),
+      onOpenRequested: _handleOpenRequested,
       onCloseRequested: _handleCloseRequested,
       overlayBuilder: (context, info) {
         final anchored = AnchoredOverlay.anchorInfo(context, info, anchorKey: widget.anchorKey);

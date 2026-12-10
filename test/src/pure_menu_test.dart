@@ -2221,12 +2221,21 @@ void main() {
       expect(backgroundTaps, 1);
     });
 
-    testWidgets('the trigger reopens a panel held open by an exit', (tester) async {
+    testWidgets('reversing a held exit keeps the menu open without lifecycle callbacks', (tester) async {
       final controller = MenuController();
+      final lifecycle = <String>[];
       var exiting = false;
       VoidCallback? pendingHide;
       late final Widget menuWidget = PureMenu<String>(
         controller: controller,
+        onOpen: () => lifecycle.add('open'),
+        onClose: () => lifecycle.add('close'),
+        onCanceled: () => lifecycle.add('canceled'),
+        onOpenRequested: (_, show) {
+          pendingHide = null;
+          exiting = false;
+          show();
+        },
         onCloseRequested: (hide) {
           exiting = true;
           pendingHide = hide;
@@ -2245,13 +2254,64 @@ void main() {
       await tester.pumpAndSettle();
       expect(pendingHide, isNotNull);
       expect(controller.isOpen, isTrue);
+      expect(lifecycle, ['open']);
 
-      // A tap during the exit opens again instead of asking to close.
-      pendingHide = null;
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       expect(pendingHide, isNull);
       expect(controller.isOpen, isTrue);
+      expect(lifecycle, ['open']);
+    });
+
+    testWidgets('a deferred reversal keeps the menu open after its controller is replaced', (tester) async {
+      var controller = MenuController();
+      var exiting = false;
+      VoidCallback? showAfterReopen;
+      late StateSetter setHostState;
+      final lifecycle = <String>[];
+      await tester.pumpMaterialWidget(
+        StatefulBuilder(
+          builder: (context, setState) {
+            setHostState = setState;
+
+            return Center(
+              child: OverlayTriggerScope(
+                isExiting: () => exiting,
+                child: PureMenu<String>(
+                  controller: controller,
+                  onOpen: () => lifecycle.add('open'),
+                  onClose: () => lifecycle.add('close'),
+                  onOpenRequested: (_, show) {
+                    if (exiting) {
+                      exiting = false;
+                      showAfterReopen = show;
+                    } else {
+                      show();
+                    }
+                  },
+                  onCloseRequested: (_) => exiting = true,
+                  overlayBuilder: (context, info) => const PureMenuItem<String>(value: 'a', child: Text('Item')),
+                  child: const Text('Open'),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      for (var tap = 0; tap < 3; tap++) {
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+      }
+      expect(showAfterReopen, isNotNull);
+
+      setHostState(() => controller = MenuController());
+      await tester.pumpAndSettle();
+      expect(controller.isOpen, isTrue);
+      showAfterReopen!();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Item'), findsOneWidget);
+      expect(lifecycle, ['open']);
     });
 
     testWidgets('a submenu removed while its hover delay runs does not throw', (tester) async {

@@ -460,8 +460,15 @@ class _PureSelectState<T> extends State<PureSelect<T>> with OverlayStateMixin<Pu
 
       return;
     }
-    final onOpenRequested = widget.onOpenRequested;
-    onOpenRequested == null ? showOverlay() : onOpenRequested(position, showOverlay);
+    final closeHeld = _closeHeld;
+    _closeHeld = false;
+    handleOpenRequested(
+      isOpen: () => _menuController.isOpen,
+      position: position,
+      showOverlay: showOverlay,
+      onOpenRequested: widget.onOpenRequested,
+      closeHeld: closeHeld,
+    );
   }
 
   void _handleCloseRequested(VoidCallback hideOverlay) {
@@ -500,7 +507,6 @@ class _PureSelectState<T> extends State<PureSelect<T>> with OverlayStateMixin<Pu
       if (shouldOpen && _menuController.isOpen && _closeHeld) {
         // The owner reopened while the panel is held open by its close:
         // request an open, so onOpenRequested can reverse the exit.
-        _closeHeld = false;
         _menuController.open();
 
         return;
