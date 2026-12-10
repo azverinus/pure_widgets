@@ -6,8 +6,7 @@ import 'package:pure_widgets/pure_widgets.dart';
 
 import 'semantics_update_spy.dart';
 
-// Ported from upstream's anchored_overlay_semantics_update_test.dart. The
-// tooltip-wrapped variant lands with ticket 16.
+// Ported from upstream's anchored_overlay_semantics_update_test.dart.
 void main() {
   final binding = SemanticsUpdateSpyBinding.instance;
   setUp(binding.resetSemanticsUpdates);
@@ -16,23 +15,24 @@ void main() {
   const parentLabel = 'Open parent menu';
   const fieldLabel = 'Search customers';
   const buttonLabel = 'Clear search';
-  final overlays = <String, Widget Function(Widget)>{
-    'popover': (panel) => PurePopover(popoverBuilder: (context, info) => panel, child: const Text(triggerLabel)),
-    'menu': (panel) => PureMenu<String>(
-      controller: MenuController(),
-      overlayBuilder: (context, info) => panel,
-      child: const Text(triggerLabel),
+  final overlays = <String, Widget Function(Widget, Widget Function(Widget))>{
+    'popover': (panel, wrap) =>
+        wrap(PurePopover(popoverBuilder: (context, info) => panel, child: const Text(triggerLabel))),
+    'menu': (panel, wrap) => wrap(
+      PureMenu<String>(
+        controller: MenuController(),
+        overlayBuilder: (context, info) => panel,
+        child: const Text(triggerLabel),
+      ),
     ),
-    'submenu': (panel) => PureMenu<String>(
+    'submenu': (panel, wrap) => PureMenu<String>(
       controller: MenuController(),
       overlayBuilder: (context, info) =>
-          PureMenuSubmenu<String>(overlayBuilder: (context, info) => panel, child: const Text(triggerLabel)),
+          wrap(PureMenuSubmenu<String>(overlayBuilder: (context, info) => panel, child: const Text(triggerLabel))),
       child: const Text(parentLabel),
     ),
-    'select': (panel) => PureSelect<String>(
-      onChanged: (_) {},
-      overlayBuilder: (context, info) => panel,
-      child: const Text(triggerLabel),
+    'select': (panel, wrap) => wrap(
+      PureSelect<String>(onChanged: (_) {}, overlayBuilder: (context, info) => panel, child: const Text(triggerLabel)),
     ),
   };
 
@@ -74,7 +74,7 @@ void main() {
 
       expect(binding.detachedNodes, isEmpty);
       final labels = [triggerLabel, if (!useMenu) secondaryLabel, buttonLabel];
-      expect(binding.nodesInTraversalOrder.map((node) => node.label).where(labels.contains), labels);
+      expect(binding.nodesInAccessibilityOrder.map((node) => node.label).where(labels.contains), labels);
       if (!useMenu) {
         tester.semantics.tap(find.semantics.byLabel(secondaryLabel));
         await tester.pumpAndSettle();
@@ -120,7 +120,7 @@ void main() {
     expect(trigger().flags.isExpanded, Tristate.isTrue);
     expect(binding.detachedNodes, isEmpty);
     final labels = [triggerLabel, buttonLabel];
-    expect(binding.nodesInTraversalOrder.map((node) => node.label).where(labels.contains), labels);
+    expect(binding.nodesInAccessibilityOrder.map((node) => node.label).where(labels.contains), labels);
     handle.dispose();
   });
 
@@ -165,7 +165,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(binding.detachedNodes, isEmpty);
     final labels = [triggerLabel, buttonLabel];
-    expect(binding.nodesInTraversalOrder.map((node) => node.label).where(labels.contains), labels);
+    expect(binding.nodesInAccessibilityOrder.map((node) => node.label).where(labels.contains), labels);
     handle.dispose();
   });
 
@@ -202,69 +202,106 @@ void main() {
 
       controllers.last.open();
       await tester.pumpAndSettle();
-      expect(binding.nodesInTraversalOrder.map((node) => node.label), contains('Panel 1'));
+      expect(binding.nodesInAccessibilityOrder.map((node) => node.label), contains('Panel 1'));
 
       controllers.first.open();
       await tester.pumpAndSettle();
       final labels = [
         for (var index = 0; index < controllers.length; index++) ...[if (!excluded) 'Trigger $index', 'Panel $index'],
       ];
-      expect(binding.nodesInTraversalOrder.map((node) => node.label).where(labels.contains), labels);
+      expect(binding.nodesInAccessibilityOrder.map((node) => node.label).where(labels.contains), labels);
       expect(binding.detachedNodes, isEmpty);
       handle.dispose();
     });
   }
 
   for (final MapEntry(key: name, value: buildOverlay) in overlays.entries) {
-    testWidgets('$name panel keeps its clear button separate', (tester) async {
-      final handle = tester.ensureSemantics();
-
-      final panel = Semantics(
-        container: true,
-        textField: true,
-        label: fieldLabel,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(width: 200, height: 40),
-            PureButton(semanticLabel: buttonLabel, onPressed: () {}, child: const SizedBox.square(dimension: 24)),
-          ],
-        ),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: Center(child: buildOverlay(panel))),
-        ),
-      );
-      if (name == 'submenu') {
-        await tester.tap(find.text(parentLabel));
-        await tester.pumpAndSettle();
-      }
-      await tester.tap(find.text(triggerLabel));
-      await tester.pumpAndSettle();
-      expect(binding.detachedNodes, isEmpty);
-
-      final panelNodes = binding.nodes
-          .where((node) => node.label.contains(fieldLabel) || node.label.contains(buttonLabel))
-          .map(
-            (node) => (
-              label: node.label,
-              textField: node.flags.isTextField,
-              button: node.flags.isButton,
-              tap: node.hasAction(SemanticsAction.tap),
-              focus: node.hasAction(SemanticsAction.focus),
+    for (final withTooltip in [false, true]) {
+      testWidgets('$name panel keeps its clear button separate${withTooltip ? ' with a tooltip' : ''}', (tester) async {
+        final handle = tester.ensureSemantics();
+        final tooltip = GlobalKey<RawTooltipState>();
+        const tooltipLabel = 'Workspace help';
+        var presses = 0;
+        final panel = Semantics(
+          container: true,
+          textField: true,
+          label: fieldLabel,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(width: 200, height: 40),
+              PureButton(
+                semanticLabel: buttonLabel,
+                onPressed: () => presses++,
+                child: const SizedBox.square(dimension: 24),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: buildOverlay(
+                  panel,
+                  (trigger) => withTooltip
+                      ? PureTooltip(
+                          tooltipKey: tooltip,
+                          semanticLabel: 'Manage workspace actions',
+                          excludeOverlaySemantics: false,
+                          isFocusVisible: () => false,
+                          animationStyle: AnimationStyle.noAnimation,
+                          overlayBuilder: (context, animation) => const Text(tooltipLabel),
+                          child: trigger,
+                        )
+                      : trigger,
+                ),
+              ),
             ),
-          )
-          .toList();
-      expect(
-        panelNodes,
-        unorderedEquals([
-          (label: fieldLabel, textField: true, button: false, tap: false, focus: false),
-          (label: buttonLabel, textField: false, button: true, tap: true, focus: true),
-        ]),
-      );
-      handle.dispose();
-    });
+          ),
+        );
+        if (name == 'submenu') {
+          await tester.tap(find.text(parentLabel));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.text(triggerLabel));
+        await tester.pumpAndSettle();
+        expect(binding.detachedNodes, isEmpty);
+        if (withTooltip) {
+          expect(tooltip.currentState!.ensureTooltipVisible(), isTrue);
+          await tester.pumpAndSettle();
+          expect(binding.detachedNodes, isEmpty);
+          expect(find.semantics.byLabel(tooltipLabel), findsOneWidget);
+        }
+
+        final panelNodes = binding.nodes
+            .where((node) => node.label.contains(fieldLabel) || node.label.contains(buttonLabel))
+            .map(
+              (node) => (
+                label: node.label,
+                textField: node.flags.isTextField,
+                button: node.flags.isButton,
+                tap: node.hasAction(SemanticsAction.tap),
+                focus: node.hasAction(SemanticsAction.focus),
+              ),
+            )
+            .toList();
+        expect(
+          panelNodes,
+          unorderedEquals([
+            (label: fieldLabel, textField: true, button: false, tap: false, focus: false),
+            (label: buttonLabel, textField: false, button: true, tap: true, focus: true),
+          ]),
+        );
+
+        final labels = [triggerLabel, fieldLabel, buttonLabel, if (withTooltip) tooltipLabel];
+        expect(binding.nodesInAccessibilityOrder.map((node) => node.label).where(labels.contains), labels);
+
+        tester.semantics.tap(find.semantics.byLabel(buttonLabel));
+        await tester.pumpAndSettle();
+        expect(presses, 1);
+        handle.dispose();
+      });
+    }
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A test binding that mirrors every semantics update the framework sends to
@@ -26,14 +27,30 @@ class SemanticsUpdateSpyBinding extends AutomatedTestWidgetsFlutterBinding {
 
   Iterable<SerializedSemanticsNode> get nodesInTraversalOrder => _traverse(0);
 
-  Iterable<SerializedSemanticsNode> _traverse(int id) sync* {
+  /// Web keeps overlay nodes in paint order in the update and reparents them
+  /// for assistive technology through aria-owns. Follow those serialized
+  /// ownership links when asserting web accessibility order.
+  Iterable<SerializedSemanticsNode> get nodesInAccessibilityOrder =>
+      kIsWeb ? _traverse(0, followOwnership: true) : nodesInTraversalOrder;
+
+  Iterable<SerializedSemanticsNode> _traverse(int id, {bool followOwnership = false}) sync* {
     final node = _tree[id];
     if (node == null) {
       return;
     }
     yield node;
     for (final child in node.childrenInTraversalOrder) {
-      yield* _traverse(child);
+      final owner = _tree[child]?.traversalParent;
+      if (!followOwnership || !_tree.containsKey(owner)) {
+        yield* _traverse(child, followOwnership: followOwnership);
+      }
+    }
+    if (followOwnership) {
+      for (final MapEntry(key: child, value: node) in _tree.entries) {
+        if (node.traversalParent == id) {
+          yield* _traverse(child, followOwnership: true);
+        }
+      }
     }
   }
 
@@ -82,12 +99,14 @@ class SerializedSemanticsNode {
     required this.flags,
     required this.actions,
     required this.childrenInTraversalOrder,
+    required this.traversalParent,
   });
 
   final String label;
   final ui.SemanticsFlags flags;
   final int actions;
   final List<int> childrenInTraversalOrder;
+  final int traversalParent;
 
   bool hasAction(ui.SemanticsAction action) => (actions & action.index) != 0;
 }
@@ -116,6 +135,7 @@ class _SemanticsUpdateBuilderSpy extends Fake implements ui.SemanticsUpdateBuild
         flags: arguments[#flags]! as ui.SemanticsFlags,
         actions: arguments[#actions]! as int,
         childrenInTraversalOrder: List.of(arguments[#childrenInTraversalOrder]! as List<int>),
+        traversalParent: arguments[#traversalParent]! as int,
       );
 
       return null;
