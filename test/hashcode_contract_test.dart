@@ -38,6 +38,11 @@ void main() {
         create: (states) => PureCheckboxState(states: states, isChecked: true, tristate: false),
       ),
       _ContractCase(
+        description: 'PureRadioState',
+        orderedStates: [WidgetState.selected, WidgetState.hovered],
+        create: (states) => PureRadioState<String>(states: states, value: 'a'),
+      ),
+      _ContractCase(
         description: 'PurePopoverState',
         orderedStates: [WidgetState.hovered, WidgetState.pressed],
         create: (states) => PurePopoverState(states: states, isOpen: true),
@@ -75,6 +80,13 @@ void main() {
       final state2 = PureButtonState(states: const {WidgetState.focused});
 
       expect(state1 == state2, isFalse);
+    });
+
+    test('PureRadioState equality and props include the radio value', () {
+      final selectedA = PureRadioState<String>(states: const {WidgetState.selected}, value: 'a');
+      final selectedB = PureRadioState<String>(states: const {WidgetState.selected}, value: 'b');
+      expect(selectedA, isNot(selectedB));
+      expect(selectedA.props.last, 'a');
     });
 
     test('PurePopoverState equality includes isOpen', () {

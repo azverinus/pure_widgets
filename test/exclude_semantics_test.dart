@@ -105,6 +105,68 @@ void main() {
       }
     });
 
+    testWidgets('PureRadio excludeSemantics hides the option including focus and tap', (tester) async {
+      final handle = tester.ensureSemantics();
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      final requests = <String?>[];
+      final radio = find.byType(PureRadio<String>);
+      Future<void> pump({bool excluded = false, String? label}) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PureRadioGroup<String>(
+              groupValue: 'b',
+              onChanged: requests.add,
+              child: PureRadio<String>(
+                value: 'a',
+                focusNode: node,
+                semanticLabel: label,
+                excludeSemantics: excluded,
+                child: const Text('Visible option'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      try {
+        await pump();
+        node.requestFocus();
+        await tester.pump();
+        expect(find.semantics.byLabel('Visible option'), findsOne);
+        final option = tester.semantics
+            .simulatedAccessibilityTraversal()
+            .map((node) => node.getSemanticsData())
+            .singleWhere((data) => data.label == 'Visible option');
+        expect(option.hasAction(SemanticsAction.focus), isTrue);
+
+        for (final label in [null, 'Accessible option']) {
+          await pump(excluded: true, label: label);
+          expect(node.hasPrimaryFocus, isTrue);
+          expect(find.semantics.byLabel(RegExp('Visible option|Accessible option')), findsNothing);
+          final nodes = tester.semantics.simulatedAccessibilityTraversal().map((node) => node.getSemanticsData());
+          expect(
+            nodes,
+            isNot(
+              contains(
+                predicate<SemanticsData>(
+                  (data) =>
+                      data.flagsCollection.isInMutuallyExclusiveGroup ||
+                      data.flagsCollection.isFocused != Tristate.none ||
+                      data.hasAction(SemanticsAction.focus) ||
+                      data.hasAction(SemanticsAction.tap),
+                ),
+              ),
+            ),
+          );
+        }
+        await tester.tap(radio);
+        expect(requests, ['a']);
+      } finally {
+        handle.dispose();
+      }
+    });
+
     testWidgets('PurePopover respects excludeSemantics', (tester) async {
       final semanticsHandle = tester.ensureSemantics();
 

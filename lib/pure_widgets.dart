@@ -24,5 +24,6 @@ export 'src/widgets/pure_button.dart';
 export 'src/widgets/pure_checkbox.dart';
 export 'src/widgets/pure_menu.dart';
 export 'src/widgets/pure_popover.dart';
+export 'src/widgets/pure_radio.dart' hide PureRadioGroupScope;
 export 'src/widgets/pure_select.dart';
 export 'src/widgets/pure_tooltip.dart';
