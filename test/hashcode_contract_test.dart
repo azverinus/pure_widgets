@@ -52,6 +52,16 @@ void main() {
         orderedStates: [WidgetState.hovered, WidgetState.selected],
         create: (states) => PureMenuItemState<String>(states: states, value: 'item1'),
       ),
+      _ContractCase(
+        description: 'PureSelectState',
+        orderedStates: [WidgetState.focused, WidgetState.hovered],
+        create: (states) => PureSelectState<String>(states: states, isOpen: true, value: 'selected'),
+      ),
+      _ContractCase(
+        description: 'PureSelectOptionState',
+        orderedStates: [WidgetState.selected, WidgetState.hovered],
+        create: (states) => PureSelectOptionState<String>(states: states, value: 'opt1'),
+      ),
     ];
 
     for (final c in cases) {

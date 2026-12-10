@@ -44,12 +44,11 @@ Widget _item(FocusNode node, {Axis axis = Axis.vertical}) => Focus(
   ),
 );
 
-// Ported from upstream (focus_in_view_test.dart): Home and End in a menu panel.
+// Ported from upstream (focus_in_view_test.dart): Home and End in a select or menu panel.
 const _itemCount = 30;
 const _panelKey = Key('panel');
 
-// PureSelect joins this matrix with ticket 15.
-enum _Anchor { menu }
+enum _Anchor { select, menu }
 
 enum _Host { pageScrollView, listInPageScrollView, nestedNavigatorInPageView }
 
@@ -424,6 +423,20 @@ void main() {
     Widget item(int index) => SizedBox(key: Key('item$index'), height: 40, child: Text('Item $index'));
 
     Widget anchor(_Anchor anchor) => switch (anchor) {
+      _Anchor.select => PureSelect<String>(
+        onChanged: (_) {},
+        builder: (context, state, child) => const Text('Open'),
+        overlayBuilder: (context, info) => panel(
+          (index) => PureSelectOption<String>(
+            value: 'item$index',
+            builder: (context, state, child) {
+              focusStates[index] = state.isFocused;
+              return child!;
+            },
+            child: item(index),
+          ),
+        ),
+      ),
       _Anchor.menu => PureMenu<String>(
         controller: menuController,
         builder: (context, state, child) => const Text('Open'),
@@ -518,6 +531,8 @@ void main() {
 
     Future<void> open(WidgetTester tester, _Anchor anchorKind) async {
       switch (anchorKind) {
+        case _Anchor.select:
+          await tester.tap(find.text('Open'));
         case _Anchor.menu:
           menuController.open();
       }

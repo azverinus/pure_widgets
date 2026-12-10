@@ -26,7 +26,6 @@ Future<TestGesture> _hoverOver(WidgetTester tester, Key key) async {
   return gesture;
 }
 
-// The PureSelectOption group lands with ticket 15.
 void main() {
   group('PureMenuItem provides its PureMenuItemState scope to builders', () {
     Future<void> pumpMenu(
@@ -210,6 +209,178 @@ void main() {
 
       expect(resolved['copy'], 'copy');
       expect(resolved['paste'], 'paste');
+    });
+  });
+
+  group('PureSelectOption provides its PureSelectOptionState scope to '
+      'builders', () {
+    Future<void> pumpSelect(
+      WidgetTester tester, {
+      required ValueWidgetBuilder<PureSelectOptionState<String>> optionBuilder,
+      String? value,
+      bool optionEnabled = true,
+      bool closeOnSelect = true,
+    }) async {
+      await tester.pumpMaterialWidget(
+        PureSelect<String>(
+          value: value,
+          onChanged: (_) {},
+          closeOnSelect: closeOnSelect,
+          builder: (context, state, child) => const Text('trigger'),
+          overlayBuilder: (context, info) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [PureSelectOption<String>(value: 'apple', enabled: optionEnabled, builder: optionBuilder)],
+          ),
+        ),
+      );
+      await tester.tap(find.text('trigger'));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('of<T>() returns the state passed to the builder', (tester) async {
+      PureSelectOptionState<String>? fromBuilder;
+      PureSelectOptionState<String>? fromOf;
+
+      await pumpSelect(
+        tester,
+        optionBuilder: (context, state, child) {
+          fromBuilder = state;
+          fromOf = PureSelectOptionState.of<String>(context);
+
+          return const SizedBox(key: _itemKey, width: 200, height: 44);
+        },
+      );
+
+      expect(fromOf, isNotNull);
+      expect(fromOf, equals(fromBuilder));
+      expect(fromOf!.value, 'apple');
+    });
+
+    testWidgets('controllerOf<T>() updates for hover, focus, and press', (tester) async {
+      WidgetStatesController? optionController;
+      var controllerValue = <WidgetState>{};
+      var builderStates = <WidgetState>{};
+      FocusNode? optionFocus;
+
+      await pumpSelect(
+        tester,
+        closeOnSelect: false,
+        optionBuilder: (context, state, child) {
+          optionController = PureSelectOptionState.controllerOf<String>(context);
+          controllerValue = {...optionController!.value};
+          builderStates = state.states;
+          optionFocus = Focus.of(context);
+
+          return const SizedBox(key: _itemKey, width: 200, height: 44);
+        },
+      );
+
+      expect(optionController, isNotNull);
+      expect(controllerValue, equals(builderStates));
+
+      // Hover.
+      final hover = await _hoverOver(tester, _itemKey);
+      expect(controllerValue, contains(WidgetState.hovered));
+      expect(controllerValue, equals(builderStates));
+      await hover.moveTo(Offset.zero);
+      await tester.pump();
+      expect(controllerValue, isNot(contains(WidgetState.hovered)));
+
+      // Focus. FocusManager applies focus post-frame, so the `focused`
+      // widget-state lands on the following pump.
+      optionFocus!.requestFocus();
+      await tester.pumpAndSettle();
+      expect(controllerValue, contains(WidgetState.focused));
+      expect(controllerValue, equals(builderStates));
+      optionFocus!.unfocus();
+      await tester.pumpAndSettle();
+      expect(controllerValue, isNot(contains(WidgetState.focused)));
+
+      // Press.
+      final press = await tester.startGesture(tester.getCenter(find.byKey(_itemKey)));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(controllerValue, contains(WidgetState.pressed));
+      expect(controllerValue, equals(builderStates));
+      await press.up();
+      await tester.pump();
+      expect(controllerValue, isNot(contains(WidgetState.pressed)));
+    });
+
+    testWidgets('controllerOf<T>() reflects the selected state', (tester) async {
+      var controllerValue = <WidgetState>{};
+      PureSelectOptionState<String>? state;
+
+      await pumpSelect(
+        tester,
+        value: 'apple',
+        closeOnSelect: false,
+        optionBuilder: (context, s, child) {
+          state = s;
+          controllerValue = {...PureSelectOptionState.controllerOf<String>(context).value};
+
+          return const SizedBox(key: _itemKey, width: 200, height: 44);
+        },
+      );
+
+      expect(state!.isSelected, isTrue);
+      expect(controllerValue, contains(WidgetState.selected));
+    });
+
+    testWidgets('controllerOf<T>() reflects the disabled state', (tester) async {
+      var controllerValue = <WidgetState>{};
+      var builderStates = <WidgetState>{};
+
+      await pumpSelect(
+        tester,
+        optionEnabled: false,
+        optionBuilder: (context, state, child) {
+          controllerValue = {...PureSelectOptionState.controllerOf<String>(context).value};
+          builderStates = state.states;
+
+          return const SizedBox(key: _itemKey, width: 200, height: 44);
+        },
+      );
+
+      expect(controllerValue, contains(WidgetState.disabled));
+      expect(builderStates, contains(WidgetState.disabled));
+    });
+
+    testWidgets('downstream binds to the option controller reactively without '
+        'PureButtonState', (tester) async {
+      final observedHover = <bool>[];
+
+      await pumpSelect(
+        tester,
+        closeOnSelect: false,
+        optionBuilder: (context, _, child) {
+          // Subscribe ONLY to the component-specific controller.
+          final optionController = PureSelectOptionState.controllerOf<String>(context);
+
+          return SizedBox(
+            key: _itemKey,
+            width: 200,
+            height: 44,
+            child: ListenableBuilder(
+              listenable: optionController,
+              builder: (context, _) {
+                observedHover.add(optionController.value.contains(WidgetState.hovered));
+
+                return const SizedBox.shrink();
+              },
+            ),
+          );
+        },
+      );
+
+      expect(observedHover.last, isFalse);
+
+      final hover = await _hoverOver(tester, _itemKey);
+      expect(observedHover.last, isTrue);
+
+      await hover.moveTo(Offset.zero);
+      await tester.pump();
+      expect(observedHover.last, isFalse);
     });
   });
 }

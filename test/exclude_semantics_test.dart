@@ -174,5 +174,42 @@ void main() {
 
       semanticsHandle.dispose();
     });
+
+    testWidgets('PureSelect respects excludeSemantics', (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+
+      Widget select({required bool exclude}) => MaterialApp(
+        home: Scaffold(
+          body: PureSelect<String>(
+            value: 'apple',
+            onChanged: (_) {},
+            semanticLabel: 'Test Select',
+            excludeSemantics: exclude,
+            builder: (context, state, child) => const Text('Select'),
+            overlayBuilder: (context, info) => const SizedBox.shrink(),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(select(exclude: false));
+      expect(find.bySemanticsLabel(RegExp('Test Select')), findsOneWidget);
+
+      await tester.pumpWidget(select(exclude: true));
+      expect(find.bySemanticsLabel(RegExp('Test Select')), findsNothing);
+      expect(find.bySemanticsLabel('Select'), findsNothing);
+
+      final root = tester.getSemantics(find.byType(Scaffold));
+      final leakedTriggerNodes = collectSemanticsNodes(root, (node) {
+        final data = node.getSemanticsData();
+        return data.label.contains('Select') ||
+            data.value.isNotEmpty ||
+            data.flagsCollection.isButton ||
+            data.flagsCollection.isExpanded != Tristate.none ||
+            data.hasAction(SemanticsAction.tap);
+      });
+      expect(leakedTriggerNodes, isEmpty);
+
+      semanticsHandle.dispose();
+    });
   });
 }
