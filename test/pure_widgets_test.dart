@@ -62,6 +62,12 @@ void main() {
     expect(<Type>[PurePopover, PurePopoverState, MergePureButtonSemantics], hasLength(3));
   });
 
+  test('the barrel exports PureDialog without shadowing the SDK dialog function', () {
+    expect(PureDialog.show, isA<Function>());
+    expect(PureDialog.showAlert, isA<Function>());
+    expect(showRawDialog, isA<Function>());
+  });
+
   test('the barrel exports PureMenu, its items, submenu and states', () {
     expect(<Type>[
       PureMenu,
