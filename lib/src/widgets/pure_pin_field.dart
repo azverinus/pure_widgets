@@ -1,0 +1,802 @@
+import 'dart:async';
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../state/pure_state.dart';
+import '../state/state_scope.dart';
+import '../utils/reduced_motion.dart';
+import 'pure_text_field.dart';
+
+/// Visual status of a [PurePinField].
+enum PurePinFieldStatus {
+  /// Normal input state.
+  idle,
+
+  /// Error state: runs the error animation, then clears the input and fires
+  /// [PurePinField.onErrorCycleComplete].
+  error,
+
+  /// Success state: runs the success animation and freezes the active slot.
+  success,
+}
+
+/// Builds the assembled pin field around its [slots].
+typedef PurePinFieldBuilder = Widget Function(BuildContext context, PurePinFieldState state, List<Widget> slots);
+
+/// Builds one character slot.
+typedef PurePinFieldSlotBuilder = Widget Function(BuildContext context, PurePinFieldSlotState state);
+
+/// Immutable view passed to [PurePinField.builder].
+class PurePinFieldState extends PureState {
+  /// Creates an immutable snapshot of pin-field state.
+  PurePinFieldState({
+    required super.states,
+    required this.value,
+    required this.length,
+    required this.filledLength,
+    required this.activeIndex,
+    required this.status,
+    required this.isComplete,
+    required this.isReadOnly,
+    required this.obscureValue,
+    required this.errorAnimationValue,
+    required this.successAnimationValue,
+  });
+
+  /// The current (normalized) input value.
+  final String value;
+
+  /// The total number of slots.
+  final int length;
+
+  /// How many slots are filled.
+  final int filledLength;
+
+  /// The slot awaiting input, or null when unfocused/complete/animating.
+  final int? activeIndex;
+
+  /// The current visual status.
+  final PurePinFieldStatus status;
+
+  /// Whether every slot is filled.
+  final bool isComplete;
+
+  /// Whether input is read-only (or the system keyboard is suppressed).
+  final bool isReadOnly;
+
+  /// Whether slot characters should be masked.
+  final bool obscureValue;
+
+  /// The error animation progress (0..1).
+  final double errorAnimationValue;
+
+  /// The success animation progress (0..1).
+  final double successAnimationValue;
+
+  /// Returns the nearest [PurePinFieldState] provided by [PureStateScope].
+  static PurePinFieldState of(BuildContext context) => PureState.of(context);
+
+  /// Returns the nearest [PurePinFieldState] if one is available.
+  static PurePinFieldState? maybeOf(BuildContext context) => PureState.maybeOf(context);
+
+  /// Returns the [WidgetStatesController] from the nearest scope.
+  static WidgetStatesController controllerOf(BuildContext context) =>
+      PureState.controllerOf<PurePinFieldState>(context);
+
+  /// Returns the [WidgetStatesController] from the nearest scope, if any.
+  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
+      PureState.maybeControllerOf<PurePinFieldState>(context);
+
+  @override
+  List<Object?> get props => [
+    ...super.props,
+    value,
+    length,
+    filledLength,
+    activeIndex,
+    status,
+    isComplete,
+    isReadOnly,
+    obscureValue,
+    errorAnimationValue,
+    successAnimationValue,
+  ];
+}
+
+/// Immutable view passed to [PurePinField.slotBuilder] for one slot.
+class PurePinFieldSlotState extends PureState {
+  /// Creates an immutable snapshot for the slot at [index].
+  PurePinFieldSlotState({
+    required super.states,
+    required this.index,
+    required this.character,
+    required this.isFilled,
+    required this.isActive,
+    required this.status,
+    required this.obscureValue,
+  });
+
+  /// The slot position.
+  final int index;
+
+  /// The character in this slot, or null when empty.
+  final String? character;
+
+  /// Whether this slot holds a character.
+  final bool isFilled;
+
+  /// Whether this slot is awaiting input.
+  final bool isActive;
+
+  /// The field's visual status.
+  final PurePinFieldStatus status;
+
+  /// Whether the character should be masked.
+  final bool obscureValue;
+
+  /// Returns the nearest [PurePinFieldSlotState] provided by [PureStateScope].
+  static PurePinFieldSlotState of(BuildContext context) => PureState.of(context);
+
+  /// Returns the nearest [PurePinFieldSlotState] if one is available.
+  static PurePinFieldSlotState? maybeOf(BuildContext context) => PureState.maybeOf(context);
+
+  /// Returns the [WidgetStatesController] from the nearest scope.
+  static WidgetStatesController controllerOf(BuildContext context) =>
+      PureState.controllerOf<PurePinFieldSlotState>(context);
+
+  /// Returns the [WidgetStatesController] from the nearest scope, if any.
+  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
+      PureState.maybeControllerOf<PurePinFieldSlotState>(context);
+
+  @override
+  List<Object?> get props => [...super.props, index, character, isFilled, isActive, status, obscureValue];
+}
+
+/// A headless field for PINs and one-time codes.
+///
+/// A hidden [PureTextField] handles keyboard input, autofill, and paste. The
+/// [builder] and [slotBuilder] draw the visual representation, which is not
+/// exposed to assistive technologies. The editor provides a single text-field
+/// node instead; set [semanticLabel] and [semanticHint] on that node.
+///
+/// Input is normalized against [allowedCharacters] (digits by default) and
+/// truncated to [length]. When every slot fills, [onCompleted] fires and,
+/// unless [unfocusOnComplete] is false, the field unfocuses.
+///
+/// Setting [status] to [PurePinFieldStatus.error] runs an error cycle: the
+/// error animation plays, the input clears after [errorDisplayDuration], and
+/// [onErrorCycleComplete] fires — set [status] back to idle there.
+class PurePinField extends StatefulWidget {
+  /// Creates a headless pin field with [length] slots.
+  const PurePinField({
+    required this.length,
+    required this.builder,
+    required this.slotBuilder,
+    super.key,
+    this.controller,
+    this.focusNode,
+    this.initialValue,
+    this.enabled = true,
+    this.readOnly = false,
+    this.autofocus = false,
+    this.showSystemKeyboard = true,
+    this.obscureValue = false,
+    this.status = PurePinFieldStatus.idle,
+    this.allowedCharacters,
+    this.keyboardType,
+    this.textInputAction,
+    this.autofillHints,
+    this.contextMenuBuilder,
+    this.onChanged,
+    this.onCompleted,
+    this.onErrorCycleComplete,
+    this.onTap,
+    this.unfocusOnComplete = true,
+    this.semanticLabel,
+    this.semanticHint,
+    this.excludeSemantics = false,
+    this.stateAnimationDuration,
+    this.errorDisplayDuration,
+  }) : assert(controller == null || initialValue == null, 'initialValue must be null when controller is provided'),
+       assert(length > 0, 'length must be greater than 0');
+
+  /// The number of character slots.
+  final int length;
+
+  /// Builds the assembled field around the prebuilt [slotBuilder] slots.
+  final PurePinFieldBuilder builder;
+
+  /// Builds one character slot.
+  final PurePinFieldSlotBuilder slotBuilder;
+
+  /// The controller for the underlying text value.
+  ///
+  /// The caller disposes a supplied controller. Its initial and subsequent
+  /// values are normalized in place; initialization and configuration changes
+  /// do not report [onChanged] or [onCompleted].
+  final TextEditingController? controller;
+
+  /// The focus node for the underlying editor.
+  ///
+  /// The caller disposes a supplied node.
+  final FocusNode? focusNode;
+
+  /// The initial value when [controller] is not provided.
+  final String? initialValue;
+
+  /// Whether the field accepts input.
+  final bool enabled;
+
+  /// Whether the field is read-only.
+  final bool readOnly;
+
+  /// Whether to focus the field when first built.
+  final bool autofocus;
+
+  /// Whether tapping the field opens the system keyboard.
+  ///
+  /// If false, the editor is read-only and a custom input can write through
+  /// [controller].
+  final bool showSystemKeyboard;
+
+  /// Whether the slot builder should visually mask characters.
+  ///
+  /// This flag does not obscure the editor's value or its accessibility output.
+  final bool obscureValue;
+
+  /// The visual status driving the error/success cycles.
+  final PurePinFieldStatus status;
+
+  /// The characters the field accepts, as a single-character pattern.
+  ///
+  /// Defaults to digits. Pass e.g. `RegExp('[a-zA-Z0-9]')` for alphanumeric
+  /// codes. Non-matching characters are stripped from typed and pasted input.
+  /// When set, [keyboardType] defaults to [TextInputType.text] instead of
+  /// [TextInputType.number].
+  final RegExp? allowedCharacters;
+
+  /// Overrides the keyboard type while the editor is writable.
+  final TextInputType? keyboardType;
+
+  /// Overrides the keyboard action button.
+  final TextInputAction? textInputAction;
+
+  /// Builds the selection context menu used for actions such as Paste.
+  ///
+  /// If null, the field draws no menu. The caller supplies its appearance;
+  /// the PIN field draws no handles or magnifier. On web the browser menu
+  /// takes precedence unless disabled through [BrowserContextMenu].
+  final EditableTextContextMenuBuilder? contextMenuBuilder;
+
+  /// Autofill hints for the hidden field.
+  ///
+  /// `[AutofillHints.oneTimeCode]` enables iOS SMS code autofill.
+  final Iterable<String>? autofillHints;
+
+  /// Called with the new normalized input value after the frame.
+  final ValueChanged<String>? onChanged;
+
+  /// Called after [onChanged] when the new value fills every slot.
+  final ValueChanged<String>? onCompleted;
+
+  /// Called after an error cycle has cleared the input.
+  ///
+  /// An unfocused field does not take focus back when the cycle ends.
+  final VoidCallback? onErrorCycleComplete;
+
+  /// Called on tap, before focus handling.
+  final VoidCallback? onTap;
+
+  /// Whether the field unfocuses itself when [onCompleted] fires.
+  ///
+  /// Keep it true for OTP screens that submit immediately; set it false when
+  /// the user stays on the field (for example to review before submitting).
+  final bool unfocusOnComplete;
+
+  /// Semantic label for the field.
+  final String? semanticLabel;
+
+  /// Semantic hint for the field.
+  final String? semanticHint;
+
+  /// Whether to exclude the field from semantics.
+  ///
+  /// Hides the editor's role, value, focus, and editing actions without
+  /// changing keyboard focus or input. A separate overlay built by
+  /// [contextMenuBuilder] retains its own semantics.
+  final bool excludeSemantics;
+
+  /// The duration of the error and success animations.
+  ///
+  /// The field skips these animations when reduced motion is requested.
+  /// [errorDisplayDuration] still applies.
+  final Duration? stateAnimationDuration;
+
+  /// How long the error state shows before the input clears.
+  final Duration? errorDisplayDuration;
+
+  @override
+  State<PurePinField> createState() => _PurePinFieldState();
+}
+
+class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMixin {
+  static const _defaultStateAnimationDuration = Duration(milliseconds: 160);
+  static const _defaultErrorDisplayDuration = Duration(milliseconds: 1120);
+  static final _digits = RegExp('[0-9]');
+
+  TextEditingController? _controller;
+  FocusNode? _focusNode;
+  String _lastReportedValue = '';
+  bool _isNormalizing = false;
+  bool _showTransientError = false;
+  bool _reduceMotion = false;
+  Timer? _errorTimer;
+  int _errorCycleVersion = 0;
+  int _focusRefreshVersion = 0;
+  int _completionVersion = 0;
+
+  late final AnimationController _errorController = AnimationController(
+    vsync: this,
+    duration: widget.stateAnimationDuration ?? _defaultStateAnimationDuration,
+  )..addListener(_handleAnimationTick);
+
+  late final AnimationController _successController = AnimationController(
+    vsync: this,
+    duration: widget.stateAnimationDuration ?? _defaultStateAnimationDuration,
+  )..addListener(_handleAnimationTick);
+
+  TextEditingController get _effectiveController => widget.controller ?? _controller!;
+
+  // Keep the fallback alive during a swap so the child can hand off focus.
+  FocusNode get _effectiveFocusNode => widget.focusNode ?? (_focusNode ??= FocusNode());
+
+  bool get _isReadOnly => widget.readOnly || !widget.showSystemKeyboard;
+
+  RegExp get _characterPattern => widget.allowedCharacters ?? _digits;
+
+  TextInputType get _keyboardType => _isReadOnly
+      ? TextInputType.none
+      : widget.keyboardType ?? (widget.allowedCharacters == null ? TextInputType.number : TextInputType.text);
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = widget.controller ?? TextEditingController(text: _normalize(widget.initialValue ?? ''));
+    // Seed the first snapshot and callback baseline with normalized text,
+    // including when the caller supplies the controller.
+    _normalizeControllerAfterBuild();
+    _effectiveController.addListener(_handleControllerChanged);
+
+    if (widget.status == PurePinFieldStatus.error) {
+      _scheduleErrorState();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      if (widget.autofocus && widget.enabled) {
+        _effectiveFocusNode.requestFocus();
+      }
+      if (widget.status == PurePinFieldStatus.success) {
+        _playAnimation(_successController);
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = reducedMotionOf(context);
+    if (_reduceMotion) {
+      for (final controller in [_errorController, _successController]) {
+        if (controller.isAnimating) {
+          controller.value = 1;
+        }
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PurePinField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    final stateAnimationDuration = widget.stateAnimationDuration ?? _defaultStateAnimationDuration;
+    if (_errorController.duration != stateAnimationDuration) {
+      _errorController.duration = stateAnimationDuration;
+    }
+    if (_successController.duration != stateAnimationDuration) {
+      _successController.duration = stateAnimationDuration;
+    }
+
+    if (oldWidget.focusNode != widget.focusNode ||
+        oldWidget.enabled != widget.enabled ||
+        oldWidget.readOnly != widget.readOnly ||
+        oldWidget.showSystemKeyboard != widget.showSystemKeyboard) {
+      _focusRefreshVersion++;
+    }
+    if (oldWidget.controller != widget.controller || oldWidget.length != widget.length) {
+      _completionVersion++;
+    }
+    if (oldWidget.controller != widget.controller) {
+      (oldWidget.controller ?? _controller)?.removeListener(_handleControllerChanged);
+
+      if (oldWidget.controller == null) {
+        _controller?.dispose();
+      }
+
+      _controller =
+          widget.controller ??
+          TextEditingController(
+            text: _normalize(oldWidget.controller?.text ?? _controller?.text ?? widget.initialValue ?? ''),
+          );
+
+      _normalizeControllerAfterBuild();
+      _effectiveController.addListener(_handleControllerChanged);
+    } else if (oldWidget.length != widget.length || oldWidget.allowedCharacters != widget.allowedCharacters) {
+      _normalizeControllerAfterBuild();
+    }
+
+    if (oldWidget.status != widget.status) {
+      if (oldWidget.status == PurePinFieldStatus.error) {
+        _errorCycleVersion++;
+        _errorTimer?.cancel();
+        _errorTimer = null;
+        _errorController.stop();
+        _showTransientError = false;
+      }
+      if (widget.status == PurePinFieldStatus.error) {
+        _scheduleErrorState();
+      } else if (widget.status == PurePinFieldStatus.success) {
+        _playAnimation(_successController);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _errorTimer?.cancel();
+    _errorController
+      ..removeListener(_handleAnimationTick)
+      ..dispose();
+    _successController
+      ..removeListener(_handleAnimationTick)
+      ..dispose();
+    _effectiveController.removeListener(_handleControllerChanged);
+    if (widget.controller == null) {
+      _controller?.dispose();
+    }
+    _focusNode?.dispose();
+    super.dispose();
+  }
+
+  void _playAnimation(AnimationController controller) {
+    if (_reduceMotion) {
+      controller.value = 1;
+    } else {
+      unawaited(controller.forward(from: 0));
+    }
+  }
+
+  void _handleAnimationTick() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _handleTap() {
+    widget.onTap?.call();
+    if (_effectiveFocusNode.hasFocus) {
+      unawaited(_refreshTextInputConnection());
+
+      return;
+    }
+
+    final node = _effectiveFocusNode..requestFocus();
+    final version = ++_focusRefreshVersion;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && version == _focusRefreshVersion && node.hasFocus) {
+        _showKeyboard();
+      }
+    });
+  }
+
+  void _scheduleErrorState() {
+    final version = ++_errorCycleVersion;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || version != _errorCycleVersion) {
+        return;
+      }
+      setState(() {
+        _showTransientError = true;
+      });
+      _playAnimation(_errorController);
+      _errorTimer = Timer(widget.errorDisplayDuration ?? _defaultErrorDisplayDuration, () {
+        _errorTimer = null;
+        _clearInput();
+        setState(() {
+          _showTransientError = false;
+        });
+        if (_effectiveFocusNode.hasFocus) {
+          unawaited(_refreshTextInputConnection());
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && version == _errorCycleVersion) {
+            widget.onErrorCycleComplete?.call();
+          }
+        });
+      });
+    });
+  }
+
+  void _handleControllerChanged() {
+    if (_isNormalizing) {
+      return;
+    }
+
+    final normalized = _normalizeControllerValue();
+    if (normalized == _lastReportedValue) {
+      return;
+    }
+
+    _lastReportedValue = normalized;
+    final version = ++_completionVersion;
+    _notifyChanged(normalized);
+    if (normalized.characters.length == widget.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || version != _completionVersion || _normalize(_effectiveController.text) != normalized) {
+          return;
+        }
+        if (widget.unfocusOnComplete) {
+          _effectiveFocusNode.unfocus();
+        }
+        widget.onCompleted?.call(normalized);
+      });
+    }
+  }
+
+  void _normalizeControllerAfterBuild() {
+    final controller = _effectiveController;
+    _lastReportedValue = _normalize(controller.text);
+    if (controller.text == _lastReportedValue) {
+      return;
+    }
+    // A supplied controller can notify an ancestor. Correct its value only
+    // after the tree unlocks; builder snapshots normalize independently.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(controller, _effectiveController)) {
+        _normalizeControllerValue();
+      }
+    });
+  }
+
+  String _normalizeControllerValue() {
+    final controller = _effectiveController;
+    final normalized = _normalize(controller.text);
+    if (normalized != controller.text) {
+      _isNormalizing = true;
+      try {
+        controller.value = TextEditingValue(
+          text: normalized,
+          selection: TextSelection.collapsed(offset: normalized.length),
+        );
+      } finally {
+        _isNormalizing = false;
+      }
+    }
+    return normalized;
+  }
+
+  String _normalize(String value) {
+    final pattern = _characterPattern;
+    return value.characters.where(pattern.hasMatch).take(widget.length).join();
+  }
+
+  void _clearInput() {
+    if (_effectiveController.text.isEmpty) {
+      return;
+    }
+
+    _isNormalizing = true;
+    _effectiveController.value = _effectiveController.value.copyWith(
+      text: '',
+      selection: const TextSelection.collapsed(offset: 0),
+      composing: TextRange.empty,
+    );
+    _isNormalizing = false;
+    _lastReportedValue = '';
+    _completionVersion++;
+    _notifyChanged('');
+  }
+
+  void _notifyChanged(String value) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.onChanged?.call(value);
+      }
+    });
+  }
+
+  void _showKeyboard() {
+    if (!widget.enabled || widget.readOnly || !widget.showSystemKeyboard) {
+      return;
+    }
+
+    SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+  }
+
+  /// Re-establishes the text-input connection with an unfocus → refocus
+  /// bounce, then asks the platform to show the keyboard.
+  ///
+  /// Needed when the field already has focus but the user dismissed the
+  /// keyboard: focus alone won't bring it back, and a bare `TextInput.show`
+  /// reopens a stale connection on some platforms. Version-guarded so
+  /// overlapping taps keep only the latest bounce.
+  Future<void> _refreshTextInputConnection() async {
+    if (!widget.enabled || widget.readOnly || !widget.showSystemKeyboard) {
+      return;
+    }
+
+    final version = ++_focusRefreshVersion;
+    final node = _effectiveFocusNode;
+    final scope = node.enclosingScope;
+    node.unfocus();
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted ||
+        version != _focusRefreshVersion ||
+        (!node.hasFocus && FocusManager.instance.primaryFocus != scope)) {
+      return;
+    }
+
+    node.requestFocus();
+    await Future<void>.delayed(Duration.zero);
+    if (mounted && version == _focusRefreshVersion && node.hasFocus) {
+      _showKeyboard();
+    }
+  }
+
+  PurePinFieldState _buildFieldState(Set<WidgetState> textFieldStates) {
+    final value = _normalize(_effectiveController.text);
+    final filledLength = value.characters.length;
+    final isFocused = _effectiveFocusNode.hasFocus;
+    final isSuccess = widget.status == PurePinFieldStatus.success;
+    final isComplete = filledLength == widget.length;
+    final activeIndex = !isFocused || _showTransientError || isSuccess || isComplete ? null : filledLength;
+
+    return PurePinFieldState(
+      states: {...textFieldStates, if (_showTransientError) WidgetState.error, if (isSuccess) WidgetState.selected},
+      value: value,
+      length: widget.length,
+      filledLength: filledLength,
+      activeIndex: activeIndex,
+      status: widget.status,
+      isComplete: isComplete,
+      isReadOnly: _isReadOnly,
+      obscureValue: widget.obscureValue,
+      errorAnimationValue: _errorController.value,
+      successAnimationValue: _successController.value,
+    );
+  }
+
+  PurePinFieldSlotState _buildSlotState(PurePinFieldState fieldState, int index, String? character) {
+    final isActive = fieldState.activeIndex == index;
+    final states = <WidgetState>{...fieldState.states}..remove(WidgetState.focused);
+
+    if (isActive) {
+      states.add(WidgetState.focused);
+    }
+
+    return PurePinFieldSlotState(
+      states: states,
+      index: index,
+      character: character,
+      isFilled: character != null,
+      isActive: isActive,
+      status: fieldState.status,
+      obscureValue: fieldState.obscureValue,
+    );
+  }
+
+  Widget _buildVisualField(
+    BuildContext context,
+    PurePinFieldState fieldState,
+    Widget editableText,
+    DefaultSelectionStyle selectionStyle,
+  ) {
+    final characters = fieldState.value.characters.toList(growable: false);
+    final slots = List<Widget>.generate(widget.length, (index) {
+      final slotState = _buildSlotState(fieldState, index, index < characters.length ? characters[index] : null);
+
+      return PureStateScopeBuilder(
+        value: slotState,
+        builder: (context, state, child) => widget.slotBuilder(context, state),
+      );
+    });
+
+    final visual = ExcludeSemantics(
+      child: selectionStyle.wrap(
+        context,
+        PureStateScopeBuilder(
+          value: fieldState,
+          builder: (context, state, child) => widget.builder(context, state, slots),
+        ),
+      ),
+    );
+
+    final accessibleEditor = widget.enabled && _isReadOnly
+        ? MergeSemantics(
+            child: Semantics(onTap: _handleTap, child: editableText),
+          )
+        : editableText;
+
+    return TextFieldTapRegion(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: widget.enabled ? _handleTap : null,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            visual,
+            // The invisible editor must still paint the context-menu anchor.
+            // Opacity(0) skips painting, leaving Paste impossible to tap.
+            Positioned.fill(child: _NonHitTestableEditor(child: accessibleEditor)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectionStyle = DefaultSelectionStyle.of(context);
+    return DefaultSelectionStyle.merge(
+      selectionColor: const Color(0x00000000),
+      child: PureTextField(
+        controller: _effectiveController,
+        focusNode: _effectiveFocusNode,
+        enabled: widget.enabled,
+        error: _showTransientError,
+        readOnly: _isReadOnly,
+        autofocus: widget.autofocus,
+        keyboardType: _keyboardType,
+        textInputAction: widget.textInputAction ?? TextInputAction.done,
+        autofillHints: widget.autofillHints,
+        contextMenuBuilder: widget.contextMenuBuilder,
+        // The slot UI is not part of the editor, so there is nothing to magnify.
+        magnifierConfiguration: TextMagnifierConfiguration.disabled,
+        enableSuggestions: false,
+        autocorrect: false,
+        showCursor: false,
+        cursorColor: const Color(0x00000000),
+        scrollPadding: EdgeInsets.zero,
+        style: const TextStyle(color: Color(0x00000000), fontSize: 1, height: 1),
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(_characterPattern),
+          LengthLimitingTextInputFormatter(widget.length),
+        ],
+        onTap: widget.onTap,
+        semanticLabel: widget.semanticLabel,
+        semanticHint: widget.semanticHint,
+        excludeSemantics: widget.excludeSemantics,
+        builder: (context, state, editableText) =>
+            _buildVisualField(context, _buildFieldState(state.states), editableText, selectionStyle),
+      ),
+    );
+  }
+}
+
+// IgnorePointer would also remove actions from the editor's semantics node.
+// Skip only hit testing, leaving the outer detector in charge of gestures.
+class _NonHitTestableEditor extends SingleChildRenderObjectWidget {
+  const _NonHitTestableEditor({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderNonHitTestableEditor();
+}
+
+class _RenderNonHitTestableEditor extends RenderProxyBox {
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) => false;
+}

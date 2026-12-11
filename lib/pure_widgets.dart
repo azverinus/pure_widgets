@@ -23,6 +23,7 @@ export 'src/utils/platform_resolver.dart';
 export 'src/widgets/pure_button.dart';
 export 'src/widgets/pure_checkbox.dart';
 export 'src/widgets/pure_menu.dart';
+export 'src/widgets/pure_pin_field.dart';
 export 'src/widgets/pure_popover.dart';
 export 'src/widgets/pure_radio.dart' hide PureRadioGroupScope;
 export 'src/widgets/pure_range_slider.dart';
