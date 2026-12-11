@@ -62,6 +62,11 @@ void main() {
         create: (states) => PureRadioState<String>(states: states, value: 'a'),
       ),
       _ContractCase(
+        description: 'PureTextFieldState',
+        orderedStates: [WidgetState.focused, WidgetState.error],
+        create: (states) => PureTextFieldState(states: states, text: 'seed', hasText: true, isReadOnly: false),
+      ),
+      _ContractCase(
         description: 'PurePopoverState',
         orderedStates: [WidgetState.hovered, WidgetState.pressed],
         create: (states) => PurePopoverState(states: states, isOpen: true),
@@ -112,6 +117,22 @@ void main() {
       final selectedB = PureRadioState<String>(states: const {WidgetState.selected}, value: 'b');
       expect(selectedA, isNot(selectedB));
       expect(selectedA.props.last, 'a');
+    });
+
+    test('PureTextFieldState props distinguish all text-field properties', () {
+      PureTextFieldState snapshot({String text = 'seed', bool hasText = true, bool isReadOnly = false}) =>
+          PureTextFieldState(states: const {WidgetState.focused}, text: text, hasText: hasText, isReadOnly: isReadOnly);
+
+      final state = snapshot();
+      expect(state.props, [
+        const {WidgetState.focused},
+        'seed',
+        true,
+        false,
+      ]);
+      expect(state, isNot(snapshot(text: 'other')));
+      expect(state, isNot(snapshot(hasText: false)));
+      expect(state, isNot(snapshot(isReadOnly: true)));
     });
 
     test('PurePopoverState equality includes isOpen', () {

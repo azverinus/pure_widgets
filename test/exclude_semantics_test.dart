@@ -207,6 +207,52 @@ void main() {
       expect(leaked, isEmpty);
     });
 
+    testWidgets('PureTextField hides its role and actions without dropping editing focus', (tester) async {
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+      final changes = <String>[];
+      Future<void> pump({required bool excluded}) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PureTextField(
+              focusNode: focusNode,
+              onChanged: changes.add,
+              semanticLabel: 'Field label',
+              excludeSemantics: excluded,
+              builder: (context, state, editable) => Column(children: [const Text('Decoration'), editable]),
+            ),
+          ),
+        ),
+      );
+
+      await pump(excluded: false);
+      focusNode.requestFocus();
+      await tester.pump();
+      final visible = find.semantics.byLabel(RegExp('Field label|Decoration'));
+      expect(visible, findsWidgets);
+
+      await pump(excluded: true);
+      expect(visible, findsNothing);
+      final leaked = tester.semantics.simulatedAccessibilityTraversal().where((node) {
+        final data = node.getSemanticsData();
+        return data.flagsCollection.isTextField ||
+            data.hasAction(SemanticsAction.focus) ||
+            data.hasAction(SemanticsAction.tap) ||
+            data.hasAction(SemanticsAction.setText);
+      });
+      expect(leaked, isEmpty);
+      expect(focusNode.hasPrimaryFocus, isTrue);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      tester.testTextInput.enterText('still editable');
+      await tester.pump();
+      expect(changes, ['still editable']);
+
+      await pump(excluded: false);
+      expect(focusNode.hasPrimaryFocus, isTrue);
+      expect(visible, findsWidgets);
+      expect(changes, ['still editable']);
+    });
+
     testWidgets('PurePopover respects excludeSemantics', (tester) async {
       final semanticsHandle = tester.ensureSemantics();
 
