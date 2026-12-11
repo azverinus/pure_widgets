@@ -12,6 +12,20 @@ class _ContractCase {
   final _StateFactory create;
 }
 
+PureSliderState _sliderState(Set<WidgetState> states, {int? divisions, List<double>? values}) => PureSliderState(
+  states: states,
+  values: values ?? [25, 75],
+  min: 0,
+  max: 100,
+  step: 1,
+  divisions: divisions,
+  minSpacing: 0,
+  orientation: Axis.horizontal,
+  inverted: false,
+  textDirection: TextDirection.ltr,
+  isDragging: false,
+);
+
 /// Verifies the hashCode/equals contract for every exported state type: equal
 /// snapshots built from differently ordered sets have equal hash codes.
 ///
@@ -27,6 +41,11 @@ void main() {
     }
 
     final cases = <_ContractCase>[
+      const _ContractCase(
+        description: 'PureSliderState',
+        orderedStates: [WidgetState.pressed, WidgetState.focused],
+        create: _sliderState,
+      ),
       _ContractCase(
         description: 'PureButtonState',
         orderedStates: [WidgetState.hovered, WidgetState.focused],
@@ -74,6 +93,12 @@ void main() {
         expectHashCodeContract(create: c.create, orderedStates: c.orderedStates);
       });
     }
+
+    test('PureSliderState equality distinguishes divisions and thumb values', () {
+      final state = _sliderState({}, divisions: 100);
+      expect(state, isNot(_sliderState({})));
+      expect(state, isNot(_sliderState({}, divisions: 100, values: [25, 76])));
+    });
 
     test('Different states have different equality', () {
       final state1 = PureButtonState(states: const {WidgetState.hovered});

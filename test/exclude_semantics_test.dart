@@ -167,6 +167,46 @@ void main() {
       }
     });
 
+    testWidgets('PureSlider excludes every thumb and the visual subtree without dropping focus', (tester) async {
+      final upperFocus = FocusNode();
+      addTearDown(upperFocus.dispose);
+
+      Future<void> pump({required bool exclude}) => tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: PureSlider(
+              values: const [25, 75],
+              semanticLabels: const ['Lower', 'Upper'],
+              focusNodes: [null, upperFocus],
+              onChanged: (_) {},
+              excludeSemantics: exclude,
+              child: const SizedBox(width: 200, height: 48, child: Text('Track')),
+            ),
+          ),
+        ),
+      );
+
+      await pump(exclude: false);
+      upperFocus.requestFocus();
+      await tester.pump();
+      final labels = find.semantics.byLabel(RegExp('Lower|Upper'));
+      expect(labels, findsNWidgets(2));
+
+      await pump(exclude: true);
+      expect(upperFocus.hasPrimaryFocus, isTrue);
+      expect(labels, findsNothing);
+      expect(find.semantics.byLabel('Track'), findsNothing);
+      final leaked = tester.semantics.simulatedAccessibilityTraversal().where((node) {
+        final data = node.getSemanticsData();
+        return data.flagsCollection.isSlider ||
+            data.hasAction(SemanticsAction.focus) ||
+            data.hasAction(SemanticsAction.increase) ||
+            data.hasAction(SemanticsAction.decrease);
+      });
+      expect(leaked, isEmpty);
+    });
+
     testWidgets('PurePopover respects excludeSemantics', (tester) async {
       final semanticsHandle = tester.ensureSemantics();
 
