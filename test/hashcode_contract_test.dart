@@ -121,6 +121,27 @@ void main() {
         orderedStates: [WidgetState.selected, WidgetState.hovered],
         create: (states) => PureSelectOptionState<String>(states: states, value: 'opt1'),
       ),
+      _ContractCase(
+        description: 'PureAccordionGroupState',
+        orderedStates: [WidgetState.focused, WidgetState.hovered],
+        create: (states) => PureAccordionGroupState(states: states, expandedCount: 1, minExpanded: 0, maxExpanded: 1),
+      ),
+      _ContractCase(
+        description: 'PureAccordionItemState',
+        orderedStates: [WidgetState.focused, WidgetState.pressed],
+        create: (states) => PureAccordionItemState<String>(
+          states: states,
+          value: 'section',
+          isExpanded: false,
+          canCollapse: false,
+          canExpand: true,
+        ),
+      ),
+      _ContractCase(
+        description: 'PureDisclosureState',
+        orderedStates: [WidgetState.selected, WidgetState.hovered],
+        create: (states) => PureDisclosureState(states: states, isExpanded: true),
+      ),
     ];
 
     for (final c in cases) {
@@ -128,6 +149,38 @@ void main() {
         expectHashCodeContract(create: c.create, orderedStates: c.orderedStates);
       });
     }
+
+    test('accordion snapshots distinguish expansion and constraint data', () {
+      PureAccordionGroupState group({int count = 1, int min = 0, int? max = 2}) =>
+          PureAccordionGroupState(states: const {}, expandedCount: count, minExpanded: min, maxExpanded: max);
+      final groupState = group();
+      expect(groupState, isNot(group(count: 2)));
+      expect(groupState, isNot(group(min: 1)));
+      expect(groupState, isNot(group(max: null)));
+
+      PureAccordionItemState<String> item({
+        String value = 'section',
+        bool isExpanded = true,
+        bool canCollapse = true,
+        bool canExpand = false,
+      }) => PureAccordionItemState<String>(
+        states: const {},
+        value: value,
+        isExpanded: isExpanded,
+        canCollapse: canCollapse,
+        canExpand: canExpand,
+      );
+      final itemState = item();
+      expect(itemState, isNot(item(value: 'other')));
+      expect(itemState, isNot(item(isExpanded: false)));
+      expect(itemState, isNot(item(canCollapse: false)));
+      expect(itemState, isNot(item(canExpand: true)));
+    });
+
+    test('disclosure snapshots distinguish expansion', () {
+      final expanded = PureDisclosureState(states: const {}, isExpanded: true);
+      expect(expanded, isNot(PureDisclosureState(states: const {}, isExpanded: false)));
+    });
 
     test('PureSliderState equality distinguishes divisions and thumb values', () {
       final state = _sliderState({}, divisions: 100);

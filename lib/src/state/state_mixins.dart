@@ -138,8 +138,9 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
       _widgetStates.remove(state);
     }
 
-    if (mounted) {
-      setState(() {}); // Trigger rebuild when widget state changes
+    // An inactive element rebuilds automatically if reinserted.
+    if (mounted && _active) {
+      setState(() {});
     }
 
     return true;
