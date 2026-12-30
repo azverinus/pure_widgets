@@ -1,5 +1,6 @@
 import 'dart:ui' show SemanticsRole;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -27,7 +28,7 @@ class PureSelectState<T> extends PureState {
   final T? value;
 
   @override
-  List<Object?> get props => [...super.props, isOpen, value];
+  List<Object?> get props => [...super.props, isOpen, ValueKey(value)];
 
   /// Returns the nearest [PureSelectState] of the requested type.
   static PureSelectState<S> of<S>(BuildContext context) => PureState.of(context);
@@ -35,13 +36,13 @@ class PureSelectState<T> extends PureState {
   /// Returns the nearest [PureSelectState] if available.
   static PureSelectState<S>? maybeOf<S>(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf<S>(BuildContext context) =>
-      PureState.controllerOf<PureSelectState<S>>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf<S>(BuildContext context) =>
+      PureState.flagsOf<PureSelectState<S>>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf<S>(BuildContext context) =>
-      PureState.maybeControllerOf<PureSelectState<S>>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf<S>(BuildContext context) =>
+      PureState.maybeFlagsOf<PureSelectState<S>>(context);
 
   /// Whether a selection exists.
   bool get hasValue => value != null;
@@ -56,7 +57,7 @@ class PureSelectOptionState<T> extends PureState {
   final T value;
 
   @override
-  List<Object?> get props => [...super.props, value];
+  List<Object?> get props => [...super.props, ValueKey(value)];
 
   /// Returns the nearest [PureSelectOptionState] of the requested type.
   static PureSelectOptionState<S> of<S>(BuildContext context) => PureState.of(context);
@@ -64,13 +65,13 @@ class PureSelectOptionState<T> extends PureState {
   /// Returns the nearest [PureSelectOptionState] if available.
   static PureSelectOptionState<S>? maybeOf<S>(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf<S>(BuildContext context) =>
-      PureState.controllerOf<PureSelectOptionState<S>>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf<S>(BuildContext context) =>
+      PureState.flagsOf<PureSelectOptionState<S>>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf<S>(BuildContext context) =>
-      PureState.maybeControllerOf<PureSelectOptionState<S>>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf<S>(BuildContext context) =>
+      PureState.maybeFlagsOf<PureSelectOptionState<S>>(context);
 }
 
 /// Internal scope provided by [PureSelect] to its overlay subtree.

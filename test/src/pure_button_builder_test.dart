@@ -51,7 +51,7 @@ void main() {
                   child: PureButton(
                     onPressed: () {},
                     builder: (context, state, child) {
-                      PureStateScope.controllerOf<PureButtonState>(context).value;
+                      PureStateScope.flagsOf<PureButtonState>(context).value;
                       builderBuildCount++;
                       return Container(
                         width: 100,

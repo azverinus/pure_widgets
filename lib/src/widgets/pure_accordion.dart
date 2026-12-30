@@ -68,13 +68,13 @@ class PureAccordionGroupState extends PureState {
   /// Returns the nearest [PureAccordionGroupState] if available.
   static PureAccordionGroupState? maybeOf(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf(BuildContext context) =>
-      PureState.controllerOf<PureAccordionGroupState>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf(BuildContext context) =>
+      PureState.flagsOf<PureAccordionGroupState>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
-      PureState.maybeControllerOf<PureAccordionGroupState>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf(BuildContext context) =>
+      PureState.maybeFlagsOf<PureAccordionGroupState>(context);
 
   @override
   List<Object?> get props => [...super.props, expandedCount, canExpandMore, canCollapseMore, minExpanded, maxExpanded];
@@ -114,13 +114,13 @@ class PureAccordionItemState<T> extends PureState {
   static PureAccordionItemState<S>? maybeOf<S>(BuildContext context) =>
       PureState.maybeOf<PureAccordionItemState<S>>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf<S>(BuildContext context) =>
-      PureState.controllerOf<PureAccordionItemState<S>>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf<S>(BuildContext context) =>
+      PureState.flagsOf<PureAccordionItemState<S>>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf<S>(BuildContext context) =>
-      PureState.maybeControllerOf<PureAccordionItemState<S>>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf<S>(BuildContext context) =>
+      PureState.maybeFlagsOf<PureAccordionItemState<S>>(context);
 
   // The controller uses the identifier’s own equality, not collection equality.
   @override
@@ -478,7 +478,7 @@ class PureAccordion<T> extends StatefulWidget {
   ///
   /// The supplied child contains the interactive trigger followed by the
   /// transitioned panel. The callback context is below the item state scope,
-  /// so it can access [PureAccordionItemState.controllerOf].
+  /// so it can access [PureAccordionItemState.flagsOf].
   final ValueWidgetBuilder<PureAccordionItemState<T>>? itemBuilder;
 
   /// The optional wrapper that animates panel changes.

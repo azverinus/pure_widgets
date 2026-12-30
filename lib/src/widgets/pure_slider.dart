@@ -123,15 +123,15 @@ class PureSliderState extends PureState {
   /// Returns the nearest [PureSliderState] provided by [PureStateScope].
   static PureSliderState of(BuildContext context) => PureState.of(context);
 
-  /// Returns the nearest [PureSliderState] if one is available.
+  /// Returns the nearest [PureSliderState] if available.
   static PureSliderState? maybeOf(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf(BuildContext context) => PureState.controllerOf<PureSliderState>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf(BuildContext context) => PureState.flagsOf<PureSliderState>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
-      PureState.maybeControllerOf<PureSliderState>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf(BuildContext context) =>
+      PureState.maybeFlagsOf<PureSliderState>(context);
 
   /// The logical percentage for the value at [index].
   ///

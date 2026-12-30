@@ -1024,8 +1024,8 @@ void main() {
         builder: (context, state, editable) {
           expect(PureTextFieldState.of(context), same(state));
           expect(PureTextFieldState.maybeOf(context), same(state));
-          expect(PureTextFieldState.controllerOf(context).value, state.states);
-          expect(PureTextFieldState.maybeControllerOf(context), same(PureTextFieldState.controllerOf(context)));
+          expect(PureTextFieldState.flagsOf(context).value, state.states);
+          expect(PureTextFieldState.maybeFlagsOf(context), same(PureTextFieldState.flagsOf(context)));
           expect(state.isReadOnly, isTrue);
           expect(state.isError, isTrue);
           return Column(mainAxisSize: MainAxisSize.min, children: [Text('State: ${state.text}'), editable]);

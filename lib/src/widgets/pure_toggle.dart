@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -36,12 +37,12 @@ class PureToggleState extends PureState {
   /// Returns the nearest [PureToggleState] if available.
   static PureToggleState? maybeOf(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf(BuildContext context) => PureState.controllerOf<PureToggleState>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf(BuildContext context) => PureState.flagsOf<PureToggleState>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
-      PureState.maybeControllerOf<PureToggleState>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf(BuildContext context) =>
+      PureState.maybeFlagsOf<PureToggleState>(context);
 
   @override
   List<Object?> get props => [...super.props, isToggled, position];
@@ -61,16 +62,16 @@ class PureToggleOptionState<T> extends PureState {
   /// Returns the nearest [PureToggleOptionState] if available.
   static PureToggleOptionState<S>? maybeOf<S>(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf<S>(BuildContext context) =>
-      PureState.controllerOf<PureToggleOptionState<S>>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf<S>(BuildContext context) =>
+      PureState.flagsOf<PureToggleOptionState<S>>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf<S>(BuildContext context) =>
-      PureState.maybeControllerOf<PureToggleOptionState<S>>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf<S>(BuildContext context) =>
+      PureState.maybeFlagsOf<PureToggleOptionState<S>>(context);
 
   @override
-  List<Object?> get props => [...super.props, value];
+  List<Object?> get props => [...super.props, ValueKey(value)];
 }
 
 /// A headless binary toggle control without visuals.

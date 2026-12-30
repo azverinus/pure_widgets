@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../state/pure_state.dart';
@@ -14,7 +15,7 @@ class PureRadioState<T> extends PureState {
   final T value;
 
   @override
-  List<Object?> get props => [...super.props, value];
+  List<Object?> get props => [...super.props, ValueKey(value)];
 
   /// Returns the nearest [PureRadioState] with exactly the requested value type.
   static PureRadioState<S> of<S>(BuildContext context) => PureState.of(context);
@@ -22,13 +23,13 @@ class PureRadioState<T> extends PureState {
   /// Returns the nearest matching [PureRadioState], or `null` if none exists.
   static PureRadioState<S>? maybeOf<S>(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest matching scope.
-  static WidgetStatesController controllerOf<S>(BuildContext context) =>
-      PureState.controllerOf<PureRadioState<S>>(context);
+  /// Returns read-only flags from the nearest matching scope.
+  static ValueListenable<Set<WidgetState>> flagsOf<S>(BuildContext context) =>
+      PureState.flagsOf<PureRadioState<S>>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest matching scope, if any.
-  static WidgetStatesController? maybeControllerOf<S>(BuildContext context) =>
-      PureState.maybeControllerOf<PureRadioState<S>>(context);
+  /// Returns read-only flags from the nearest matching scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf<S>(BuildContext context) =>
+      PureState.maybeFlagsOf<PureRadioState<S>>(context);
 }
 
 /// A headless radio built on Flutter's [RawRadio].

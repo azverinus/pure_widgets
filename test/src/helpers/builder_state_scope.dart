@@ -13,7 +13,7 @@ void testStateScopeBuilder<T extends PureState>(String description, StateScopeWi
           textDirection: TextDirection.ltr,
           child: builder((context, state, _) {
             // Verify that the scope provides a working controller
-            final controller = PureStateScope.controllerOf<T>(context);
+            final controller = PureStateScope.flagsOf<T>(context);
             expect(controller.value, isA<Set<WidgetState>>());
             return const SizedBox();
           }),

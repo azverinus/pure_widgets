@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_widgets/src/state/pure_state.dart';
@@ -224,7 +225,7 @@ void main() {
         );
       });
 
-      testWidgets('controllerOf() returns controller from context', (tester) async {
+      testWidgets('flagsOf() returns flags from context', (tester) async {
         final testState = TestPureState(states: const {WidgetState.hovered});
 
         await tester.pumpWidget(
@@ -233,8 +234,8 @@ void main() {
               value: testState,
               child: Builder(
                 builder: (context) {
-                  final result = PureState.controllerOf<TestPureState>(context);
-                  expect(result, isA<WidgetStatesController>());
+                  final result = PureState.flagsOf<TestPureState>(context);
+                  expect(result, isA<ValueListenable<Set<WidgetState>>>());
                   expect(result.value, equals(testState.states));
                   return const SizedBox();
                 },
@@ -244,7 +245,7 @@ void main() {
         );
       });
 
-      testWidgets('maybeControllerOf() returns controller from context', (tester) async {
+      testWidgets('maybeFlagsOf() returns flags from context', (tester) async {
         final testState = TestPureState(states: const {WidgetState.hovered});
 
         await tester.pumpWidget(
@@ -253,8 +254,8 @@ void main() {
               value: testState,
               child: Builder(
                 builder: (context) {
-                  final result = PureState.maybeControllerOf<TestPureState>(context);
-                  expect(result, isA<WidgetStatesController>());
+                  final result = PureState.maybeFlagsOf<TestPureState>(context);
+                  expect(result, isA<ValueListenable<Set<WidgetState>>>());
                   expect(result!.value, equals(testState.states));
                   return const SizedBox();
                 },
@@ -264,12 +265,12 @@ void main() {
         );
       });
 
-      testWidgets('maybeControllerOf() returns null when no controller found', (tester) async {
+      testWidgets('maybeFlagsOf() returns null when no scope is found', (tester) async {
         await tester.pumpWidget(
           MaterialApp(
             home: Builder(
               builder: (context) {
-                final result = PureState.maybeControllerOf<TestPureState>(context);
+                final result = PureState.maybeFlagsOf<TestPureState>(context);
                 expect(result, isNull);
                 return const SizedBox();
               },

@@ -77,7 +77,7 @@ abstract class OverlayItem<T, S extends PureState> extends StatelessWidget {
           }
 
           // Install a PureStateScope<S> for the mapped item state, with or
-          // without a builder, so S.of(context) and S.controllerOf(context)
+          // without a builder, so S.of(context) and S.flagsOf(context)
           // in the builder or in a child-only item resolve to the item state
           // without leaking the internal PureButton scope. Mirrors how the
           // PureSelect trigger scopes PureSelectState.

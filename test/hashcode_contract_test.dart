@@ -197,7 +197,8 @@ void main() {
       final selectedA = PureRadioState<String>(states: const {WidgetState.selected}, value: 'a');
       final selectedB = PureRadioState<String>(states: const {WidgetState.selected}, value: 'b');
       expect(selectedA, isNot(selectedB));
-      expect(selectedA.props.last, 'a');
+      expect(selectedA.props.last, const ValueKey('a'));
+      expect(selectedA.value, 'a');
     });
 
     test('PureTextFieldState props distinguish all text-field properties', () {

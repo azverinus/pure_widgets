@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../utils/equality.dart';
@@ -75,43 +76,16 @@ abstract class PureState {
   /// - [PureStateScope], for providing states to the widget tree
   static T? maybeOf<T extends PureState>(BuildContext context) => PureStateScope.maybeOf(context);
 
-  /// Gets the [WidgetStatesController] from the nearest [PureStateScope].
+  /// Returns read-only flags for the nearest scope of exactly [T].
   ///
-  /// This method does not create a dependency, so the calling widget won't
-  /// rebuild when the controller's value changes. Use this when you need
-  /// the controller but want to manage subscriptions manually.
-  ///
-  /// Throws if no [PureStateScope] with a controller is found.
-  ///
-  /// ```dart
-  /// final controller = PureState.controllerOf<PureMenuState>(context);
-  /// ```
-  ///
-  /// See also:
-  /// - [maybeControllerOf], which returns null instead of throwing
-  /// - [PureStateScope], for providing states and controllers
-  static WidgetStatesController controllerOf<T extends PureState>(BuildContext context) =>
-      PureStateScope.controllerOf<T>(context);
+  /// Use a [ValueListenableBuilder] below the scope to observe changes.
+  /// Throws a [FlutterError] if the scope is absent.
+  static ValueListenable<Set<WidgetState>> flagsOf<T extends PureState>(BuildContext context) =>
+      PureStateScope.flagsOf<T>(context);
 
-  /// Gets the [WidgetStatesController] from the nearest [PureStateScope].
-  ///
-  /// Returns null if no scope with a controller is found.
-  ///
-  /// This method does not create a dependency, so the calling widget won't
-  /// rebuild when the controller's value changes.
-  ///
-  /// ```dart
-  /// final controller = PureState.maybeControllerOf<PureMenuState>(context);
-  /// if (controller != null) {
-  ///   // Use the controller
-  /// }
-  /// ```
-  ///
-  /// See also:
-  /// - [controllerOf], which throws instead of returning null
-  /// - [PureStateScope], for providing states and controllers
-  static WidgetStatesController? maybeControllerOf<T extends PureState>(BuildContext context) =>
-      PureStateScope.maybeControllerOf<T>(context);
+  /// Returns the flags as in [flagsOf], or null if the scope is absent.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf<T extends PureState>(BuildContext context) =>
+      PureStateScope.maybeFlagsOf<T>(context);
 
   /// Raw set of [WidgetState]s reported by the underlying control.
   ///

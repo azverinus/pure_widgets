@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -78,16 +79,16 @@ class PurePinFieldState extends PureState {
   /// Returns the nearest [PurePinFieldState] provided by [PureStateScope].
   static PurePinFieldState of(BuildContext context) => PureState.of(context);
 
-  /// Returns the nearest [PurePinFieldState] if one is available.
+  /// Returns the nearest [PurePinFieldState] if available.
   static PurePinFieldState? maybeOf(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf(BuildContext context) =>
-      PureState.controllerOf<PurePinFieldState>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf(BuildContext context) =>
+      PureState.flagsOf<PurePinFieldState>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
-      PureState.maybeControllerOf<PurePinFieldState>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf(BuildContext context) =>
+      PureState.maybeFlagsOf<PurePinFieldState>(context);
 
   @override
   List<Object?> get props => [
@@ -136,16 +137,16 @@ class PurePinFieldSlotState extends PureState {
   /// Returns the nearest [PurePinFieldSlotState] provided by [PureStateScope].
   static PurePinFieldSlotState of(BuildContext context) => PureState.of(context);
 
-  /// Returns the nearest [PurePinFieldSlotState] if one is available.
+  /// Returns the nearest [PurePinFieldSlotState] if available.
   static PurePinFieldSlotState? maybeOf(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf(BuildContext context) =>
-      PureState.controllerOf<PurePinFieldSlotState>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf(BuildContext context) =>
+      PureState.flagsOf<PurePinFieldSlotState>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
-      PureState.maybeControllerOf<PurePinFieldSlotState>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf(BuildContext context) =>
+      PureState.maybeFlagsOf<PurePinFieldSlotState>(context);
 
   @override
   List<Object?> get props => [...super.props, index, character, isFilled, isActive, status];

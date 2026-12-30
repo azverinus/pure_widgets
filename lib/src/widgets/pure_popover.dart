@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../overlay/anchored_overlay.dart';
@@ -29,12 +30,13 @@ class PurePopoverState extends PureState {
   /// Returns the nearest [PurePopoverState] if available.
   static PurePopoverState? maybeOf(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf(BuildContext context) => PureState.controllerOf<PurePopoverState>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf(BuildContext context) =>
+      PureState.flagsOf<PurePopoverState>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
-      PureState.maybeControllerOf<PurePopoverState>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf(BuildContext context) =>
+      PureState.maybeFlagsOf<PurePopoverState>(context);
 }
 
 /// A headless popover without visuals.

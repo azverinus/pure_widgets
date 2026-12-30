@@ -11,8 +11,44 @@ class _InnerState extends PureState {
   _InnerState({required super.states});
 }
 
+class _Probe extends StatefulWidget {
+  const _Probe({required super.key});
+
+  @override
+  State<_Probe> createState() => _ProbeState();
+}
+
+class _ProbeState extends State<_Probe> {
+  Set<WidgetState>? flags;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    flags = PureStateScope.maybeFlagsOfNearest(context)?.value;
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
 void main() {
-  group('PureStateScope.controllerOfNearest', () {
+  group('PureStateScope.flagsOfNearest', () {
+    testWidgets('rebinds when a reader moves from no scope into a scope', (tester) async {
+      final key = GlobalKey<_ProbeState>();
+      final probe = _Probe(key: key);
+      await tester.pumpWidget(probe);
+      final state = key.currentState!;
+      expect(state.flags, isNull);
+      await tester.pumpWidget(
+        PureStateScope(
+          value: _OuterState(states: const {WidgetState.selected}),
+          child: probe,
+        ),
+      );
+      expect(key.currentState, same(state));
+      expect(state.flags, {WidgetState.selected});
+    });
+
     testWidgets('returns the innermost scope of any type', (tester) async {
       late BuildContext capturedContext;
 
@@ -32,11 +68,11 @@ void main() {
         ),
       );
 
-      final nearest = PureStateScope.controllerOfNearest(capturedContext);
-      final inner = PureStateScope.controllerOf<_InnerState>(capturedContext);
-      final outer = PureStateScope.controllerOf<_OuterState>(capturedContext);
+      final nearest = PureStateScope.flagsOfNearest(capturedContext);
+      final inner = PureStateScope.flagsOf<_InnerState>(capturedContext);
+      final outer = PureStateScope.flagsOf<_OuterState>(capturedContext);
 
-      // Type-erased walk resolves the innermost scope...
+      // Type-erased lookup resolves the innermost scope...
       expect(identical(nearest, inner), isTrue);
       expect(identical(nearest, outer), isFalse);
       // ...while the typed lookup still reaches the outer scope by type.
@@ -57,8 +93,17 @@ void main() {
         ),
       );
 
-      expect(() => PureStateScope.controllerOfNearest(capturedContext), throwsFlutterError);
-      expect(PureStateScope.maybeControllerOfNearest(capturedContext), isNull);
+      expect(
+        () => PureStateScope.flagsOfNearest(capturedContext),
+        throwsA(
+          isA<FlutterError>().having(
+            (error) => error.toStringDeep(),
+            'diagnostics',
+            allOf(contains('No PureStateScope was found'), contains('The context used was')),
+          ),
+        ),
+      );
+      expect(PureStateScope.maybeFlagsOfNearest(capturedContext), isNull);
     });
   });
 }

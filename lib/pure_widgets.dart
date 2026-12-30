@@ -13,9 +13,9 @@ export 'src/overlay/overlay_typeahead.dart';
 // (the tooltip); read placement through OverlayPlacement.of.
 export 'src/overlay/positioning.dart' hide OverlayPlacementScope;
 export 'src/state/focusable_detector.dart';
-export 'src/state/pure_state.dart';
+export 'src/state/pure_state.dart' show PureState;
 export 'src/state/state_mixins.dart';
-export 'src/state/state_scope.dart' hide PureStateScopeBuilder;
+export 'src/state/state_scope.dart' show PureStateScope;
 export 'src/utils/conditional_builder.dart';
 export 'src/utils/hit_testable_container.dart';
 export 'src/utils/merge_pure_button_semantics.dart';

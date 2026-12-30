@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../state/collapsible_panel.dart';
@@ -35,16 +35,16 @@ class PureDisclosureState extends PureState {
   /// [PureStateScope].
   static PureDisclosureState of(BuildContext context) => PureState.of(context);
 
-  /// Returns the nearest [PureDisclosureState], if one is available.
+  /// Returns the nearest [PureDisclosureState], if available.
   static PureDisclosureState? maybeOf(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest state scope.
-  static WidgetStatesController controllerOf(BuildContext context) =>
-      PureState.controllerOf<PureDisclosureState>(context);
+  /// Returns read-only flags from the nearest state scope.
+  static ValueListenable<Set<WidgetState>> flagsOf(BuildContext context) =>
+      PureState.flagsOf<PureDisclosureState>(context);
 
-  /// Returns the nearest state scope's controller, if one is available.
-  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
-      PureState.maybeControllerOf<PureDisclosureState>(context);
+  /// Returns the nearest state scope's flags, if available.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf(BuildContext context) =>
+      PureState.maybeFlagsOf<PureDisclosureState>(context);
 
   @override
   List<Object?> get props => [...super.props, isExpanded];

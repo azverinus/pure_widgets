@@ -32,16 +32,16 @@ class PureTextFieldState extends PureState {
   /// Returns the nearest [PureTextFieldState] provided by [PureStateScope].
   static PureTextFieldState of(BuildContext context) => PureState.of(context);
 
-  /// Returns the nearest [PureTextFieldState] if one is available.
+  /// Returns the nearest [PureTextFieldState] if available.
   static PureTextFieldState? maybeOf(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf(BuildContext context) =>
-      PureState.controllerOf<PureTextFieldState>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf(BuildContext context) =>
+      PureState.flagsOf<PureTextFieldState>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
-      PureState.maybeControllerOf<PureTextFieldState>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf(BuildContext context) =>
+      PureState.maybeFlagsOf<PureTextFieldState>(context);
 
   /// Whether the text field is empty.
   bool get isEmpty => !hasText;

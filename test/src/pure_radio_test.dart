@@ -1,6 +1,6 @@
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -214,7 +214,7 @@ void main() {
       final changes = <String?>[];
       late StateSetter rebuild;
       late PureRadioState<String> snapshot;
-      late WidgetStatesController controller;
+      late ValueListenable<Set<WidgetState>> controller;
 
       await tester.pumpMaterialWidget(
         StatefulBuilder(
@@ -232,7 +232,7 @@ void main() {
                   onPressChange: (pressed) => setState(() => presses.add(pressed)),
                   builder: (context, state, child) {
                     snapshot = state;
-                    controller = PureRadioState.controllerOf<String>(context);
+                    controller = PureRadioState.flagsOf<String>(context);
                     return const SizedBox.square(dimension: 24);
                   },
                 ),
@@ -623,7 +623,7 @@ void main() {
       ),
     );
 
-    testWidgets('child-only scopes resolve state and controllers for the exact type', (tester) async {
+    testWidgets('child-only scopes resolve state and flags for the exact type', (tester) async {
       late BuildContext childContext;
       const childKey = Key('scope consumer');
       final child = Builder(
@@ -633,9 +633,9 @@ void main() {
           final stringState = PureRadioState.of<String>(context);
           final intState = PureRadioState.of<int>(context);
           expect(PureRadioState.maybeOf<double>(context), isNull);
-          final stringController = PureRadioState.controllerOf<String>(context);
-          final intController = PureRadioState.maybeControllerOf<int>(context);
-          expect(PureRadioState.maybeControllerOf<double>(context), isNull);
+          final stringController = PureRadioState.flagsOf<String>(context);
+          final intController = PureRadioState.maybeFlagsOf<int>(context);
+          expect(PureRadioState.maybeFlagsOf<double>(context), isNull);
           expect(stringController.value, contains(WidgetState.selected));
           expect(intController!.value, isNot(contains(WidgetState.selected)));
           return Text('${stringState.value}, ${intState.value}');
@@ -657,10 +657,10 @@ void main() {
 
       await pump('a');
       expect(find.text('a, 2'), findsOneWidget);
-      final controller = PureRadioState.controllerOf<String>(childContext);
+      final controller = PureRadioState.flagsOf<String>(childContext);
       await pump('b');
       expect(find.text('b, 2'), findsOneWidget);
-      expect(PureRadioState.controllerOf<String>(childContext), same(controller));
+      expect(PureRadioState.flagsOf<String>(childContext), same(controller));
     });
 
     testWidgets('builder receives PureRadioState snapshot', (tester) async {

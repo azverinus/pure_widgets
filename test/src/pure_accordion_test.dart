@@ -3,6 +3,7 @@
 
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -203,9 +204,9 @@ void main() {
     testWidgets('wraps the complete item in one authoritative state scope', (tester) async {
       final controller = PureAccordionController<String>();
       addTearDown(controller.dispose);
-      WidgetStatesController? triggerStates;
-      WidgetStatesController? panelStates;
-      WidgetStatesController? itemStates;
+      ValueListenable<Set<WidgetState>>? triggerStates;
+      ValueListenable<Set<WidgetState>>? panelStates;
+      ValueListenable<Set<WidgetState>>? itemStates;
 
       await tester.pumpMaterialWidget(
         PureAccordionGroup<String>(
@@ -214,16 +215,16 @@ void main() {
           child: PureAccordion<String>(
             value: 'item',
             builder: (context, state) {
-              triggerStates = PureAccordionItemState.controllerOf<String>(context);
+              triggerStates = PureAccordionItemState.flagsOf<String>(context);
               return const Text('Trigger');
             },
             itemBuilder: (context, state, child) {
-              itemStates = PureAccordionItemState.controllerOf<String>(context);
+              itemStates = PureAccordionItemState.flagsOf<String>(context);
               return KeyedSubtree(key: const Key('item'), child: child!);
             },
             child: Builder(
               builder: (context) {
-                panelStates = PureAccordionItemState.controllerOf<String>(context);
+                panelStates = PureAccordionItemState.flagsOf<String>(context);
                 return const Text('Panel');
               },
             ),
@@ -242,10 +243,10 @@ void main() {
       var enabled = true;
       late StateSetter rebuild;
       PureAccordionItemState<String>? latestState;
-      WidgetStatesController? itemStates;
-      WidgetStatesController? observedController;
+      ValueListenable<Set<WidgetState>>? itemStates;
+      ValueListenable<Set<WidgetState>>? observedController;
       var controllerNotifications = 0;
-      final resolvedControllers = <WidgetStatesController>{};
+      final resolvedControllers = <ValueListenable<Set<WidgetState>>>{};
       final controller = PureAccordionController<String>();
       addTearDown(controller.dispose);
 
@@ -267,7 +268,7 @@ void main() {
                 builder: (_, _) => const SizedBox(key: Key('trigger'), width: 100, height: 40, child: Text('Trigger')),
                 itemBuilder: (context, state, child) {
                   latestState = state;
-                  final scopedController = PureAccordionItemState.controllerOf<String>(context);
+                  final scopedController = PureAccordionItemState.flagsOf<String>(context);
                   itemStates = scopedController;
                   resolvedControllers.add(scopedController);
                   if (observedController == null) {

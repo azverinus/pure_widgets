@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +12,7 @@ import '../test_helpers.dart';
 ///
 /// Before this was fixed, `PureMenuItem`/`PureSelectOption` builders only had
 /// access to the internal `PureButtonState` scope, so `S.of(context)` and
-/// `S.controllerOf(context)` threw and downstream libraries had to reach for
+/// `S.flagsOf(context)` threw and downstream libraries had to reach for
 /// `PureButtonState` — leaking the fact that items are built on `PureButton`.
 const _itemKey = Key('overlay-item');
 
@@ -74,15 +75,15 @@ void main() {
       expect(fromOf!.value, 'copy');
     });
 
-    testWidgets('controllerOf<T>() updates for hover, focus, and press', (tester) async {
+    testWidgets('flagsOf<T>() updates for hover, focus, and press', (tester) async {
       final controller = MenuController();
-      WidgetStatesController? itemController;
+      ValueListenable<Set<WidgetState>>? itemController;
       var controllerValue = <WidgetState>{};
       var builderStates = <WidgetState>{};
       FocusNode? itemFocus;
 
       await pumpMenu(tester, controller, (context, state, child) {
-        itemController = PureMenuItemState.controllerOf<String>(context);
+        itemController = PureMenuItemState.flagsOf<String>(context);
         controllerValue = {...itemController!.value};
         builderStates = state.states;
         itemFocus = Focus.of(context);
@@ -123,13 +124,13 @@ void main() {
       expect(controllerValue, isNot(contains(WidgetState.pressed)));
     });
 
-    testWidgets('controllerOf<T>() reflects the disabled state', (tester) async {
+    testWidgets('flagsOf<T>() reflects the disabled state', (tester) async {
       final controller = MenuController();
       var controllerValue = <WidgetState>{};
       var builderStates = <WidgetState>{};
 
       await pumpMenu(tester, controller, (context, state, child) {
-        controllerValue = {...PureMenuItemState.controllerOf<String>(context).value};
+        controllerValue = {...PureMenuItemState.flagsOf<String>(context).value};
         builderStates = state.states;
 
         return const SizedBox(key: _itemKey, width: 200, height: 44);
@@ -139,7 +140,7 @@ void main() {
       expect(builderStates, contains(WidgetState.disabled));
     });
 
-    testWidgets('downstream binds to the item controller reactively without '
+    testWidgets('downstream binds to the item flags reactively without '
         'PureButtonState', (tester) async {
       final controller = MenuController();
       final observedHover = <bool>[];
@@ -148,7 +149,7 @@ void main() {
         // Realistic downstream usage: subscribe ONLY to the component-specific
         // controller — the exact API that previously forced callers to reach
         // for PureButtonState — and rebuild from its notifications.
-        final itemController = PureMenuItemState.controllerOf<String>(context);
+        final itemController = PureMenuItemState.flagsOf<String>(context);
 
         return SizedBox(
           key: _itemKey,
@@ -257,8 +258,8 @@ void main() {
       expect(fromOf!.value, 'apple');
     });
 
-    testWidgets('controllerOf<T>() updates for hover, focus, and press', (tester) async {
-      WidgetStatesController? optionController;
+    testWidgets('flagsOf<T>() updates for hover, focus, and press', (tester) async {
+      ValueListenable<Set<WidgetState>>? optionController;
       var controllerValue = <WidgetState>{};
       var builderStates = <WidgetState>{};
       FocusNode? optionFocus;
@@ -267,7 +268,7 @@ void main() {
         tester,
         closeOnSelect: false,
         optionBuilder: (context, state, child) {
-          optionController = PureSelectOptionState.controllerOf<String>(context);
+          optionController = PureSelectOptionState.flagsOf<String>(context);
           controllerValue = {...optionController!.value};
           builderStates = state.states;
           optionFocus = Focus.of(context);
@@ -307,7 +308,7 @@ void main() {
       expect(controllerValue, isNot(contains(WidgetState.pressed)));
     });
 
-    testWidgets('controllerOf<T>() reflects the selected state', (tester) async {
+    testWidgets('flagsOf<T>() reflects the selected state', (tester) async {
       var controllerValue = <WidgetState>{};
       PureSelectOptionState<String>? state;
 
@@ -317,7 +318,7 @@ void main() {
         closeOnSelect: false,
         optionBuilder: (context, s, child) {
           state = s;
-          controllerValue = {...PureSelectOptionState.controllerOf<String>(context).value};
+          controllerValue = {...PureSelectOptionState.flagsOf<String>(context).value};
 
           return const SizedBox(key: _itemKey, width: 200, height: 44);
         },
@@ -327,7 +328,7 @@ void main() {
       expect(controllerValue, contains(WidgetState.selected));
     });
 
-    testWidgets('controllerOf<T>() reflects the disabled state', (tester) async {
+    testWidgets('flagsOf<T>() reflects the disabled state', (tester) async {
       var controllerValue = <WidgetState>{};
       var builderStates = <WidgetState>{};
 
@@ -335,7 +336,7 @@ void main() {
         tester,
         optionEnabled: false,
         optionBuilder: (context, state, child) {
-          controllerValue = {...PureSelectOptionState.controllerOf<String>(context).value};
+          controllerValue = {...PureSelectOptionState.flagsOf<String>(context).value};
           builderStates = state.states;
 
           return const SizedBox(key: _itemKey, width: 200, height: 44);
@@ -346,7 +347,7 @@ void main() {
       expect(builderStates, contains(WidgetState.disabled));
     });
 
-    testWidgets('downstream binds to the option controller reactively without '
+    testWidgets('downstream binds to the option flags reactively without '
         'PureButtonState', (tester) async {
       final observedHover = <bool>[];
 
@@ -355,7 +356,7 @@ void main() {
         closeOnSelect: false,
         optionBuilder: (context, _, child) {
           // Subscribe ONLY to the component-specific controller.
-          final optionController = PureSelectOptionState.controllerOf<String>(context);
+          final optionController = PureSelectOptionState.flagsOf<String>(context);
 
           return SizedBox(
             key: _itemKey,

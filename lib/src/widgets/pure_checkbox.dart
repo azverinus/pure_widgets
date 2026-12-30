@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../state/focusable_detector.dart';
@@ -21,16 +22,16 @@ class PureCheckboxState extends PureState {
   /// Returns the nearest [PureCheckboxState] provided by [PureStateScope].
   static PureCheckboxState of(BuildContext context) => PureState.of(context);
 
-  /// Returns the nearest [PureCheckboxState] if one is available.
+  /// Returns the nearest [PureCheckboxState] if available.
   static PureCheckboxState? maybeOf(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf(BuildContext context) =>
-      PureState.controllerOf<PureCheckboxState>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf(BuildContext context) =>
+      PureState.flagsOf<PureCheckboxState>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
-      PureState.maybeControllerOf<PureCheckboxState>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf(BuildContext context) =>
+      PureState.maybeFlagsOf<PureCheckboxState>(context);
 
   /// Whether a [tristate] checkbox shows the mixed (indeterminate) state.
   ///

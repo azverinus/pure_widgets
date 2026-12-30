@@ -3,167 +3,104 @@ import 'package:flutter/widgets.dart';
 
 import 'pure_state.dart';
 
-/// Internal inherited widget that provides state and controller.
-class _PureStateScopeInherited<T extends PureState> extends InheritedWidget {
-  const _PureStateScopeInherited({required this.value, required this.controller, required super.child});
+class _Snapshot<T extends PureState> extends InheritedWidget {
+  const _Snapshot(this.value, {required super.child});
 
   final T value;
-  final WidgetStatesController controller;
 
-  // Only notify when the value changes, not the controller.
-  // Controller changes are handled through ValueListenableBuilder.
   @override
-  bool updateShouldNotify(_PureStateScopeInherited<T> oldWidget) => value != oldWidget.value;
+  bool updateShouldNotify(_Snapshot<T> oldWidget) => value != oldWidget.value;
 }
 
-/// Provides a [PureState] instance to descendant widgets.
+// A separate identity dependency rebinds moved descendants without rebuilding
+// flag readers on every snapshot change.
+class _FlagsScope<T extends PureState> extends InheritedWidget {
+  const _FlagsScope(this.flags, {required super.child});
+
+  final ValueListenable<Set<WidgetState>> flags;
+
+  @override
+  bool updateShouldNotify(_FlagsScope<T> oldWidget) => flags != oldWidget.flags;
+}
+
+// An exact inherited lookup also tracks a missing scope across GlobalKey moves.
+class _NearestFlags extends _FlagsScope<PureState> {
+  const _NearestFlags(super.flags, {required super.child});
+}
+
+// A narrower return type alone would still allow a cast back to ValueNotifier.
+class _Flags implements ValueListenable<Set<WidgetState>> {
+  _Flags(this._source);
+
+  final ValueListenable<Set<WidgetState>> _source;
+
+  @override
+  Set<WidgetState> get value => _source.value;
+
+  @override
+  void addListener(VoidCallback listener) => _source.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _source.removeListener(listener);
+}
+
+FlutterError _missingScope(
+  BuildContext context, {
+  required String method,
+  required String scope,
+  required String hint,
+}) => FlutterError.fromParts([
+  ErrorSummary('PureStateScope.$method() called with a context that does not contain a $scope.'),
+  ErrorDescription('No $scope was found above this widget.'),
+  ErrorHint(hint),
+  context.describeElement('The context used was'),
+]);
+
+/// Provides a typed snapshot and read-only interaction flags to descendants.
 ///
-/// This widget allows widgets to share a typed state throughout
-/// the widget tree with compile-time type safety. It also manages
-/// a [WidgetStatesController] based on the state's widget states.
-///
-/// ```dart
-/// PureStateScope<PureMenuState>(
-///   value: PureMenuState(states: {...}, isOpen: true),
-///   child: MyApp(),
-/// )
-/// ```
-///
-/// Access the state and controller anywhere in the subtree:
-/// ```dart
-/// final menuState = PureState.of<PureMenuState>(context);
-/// final controller = PureState.controllerOf<PureMenuState>(context);
-/// ```
-///
-/// ## Multiple States
-///
-/// For multiple state types, nest providers:
-///
-/// ```dart
-/// PureStateScope<AppThemeState>(
-///   value: AppThemeState(isDark: true),
-///   child: PureStateScope<PureMenuState>(
-///     value: PureMenuState(states: {...}, isOpen: false),
-///     child: MyWidget(), // Can access both AppThemeState and PureMenuState
-///   ),
-/// )
-/// ```
-///
-/// See also:
-/// - [PureState], the base class for all provided states
-/// - [InheritedWidget], Flutter's foundation for widget state sharing
+/// Use [PureState.of] for the full snapshot or [flagsOf] for flag changes only.
 class PureStateScope<T extends PureState> extends StatefulWidget {
   /// Creates a scope with the given [value].
   const PureStateScope({required this.value, required this.child, super.key});
 
-  /// Gets the state value from the nearest [PureStateScope].
-  static T? maybeOf<T extends PureState>(BuildContext context) {
-    final inherited = context.dependOnInheritedWidgetOfExactType<_PureStateScopeInherited<T>>();
+  /// Returns the nearest snapshot of exactly [T], or null if absent.
+  static T? maybeOf<T extends PureState>(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Snapshot<T>>()?.value;
 
-    return inherited?.value;
-  }
-
-  /// Gets the [WidgetStatesController] from the nearest [PureStateScope<T>].
+  /// Returns the read-only flags of the nearest scope of exactly [T].
   ///
-  /// This method does not create a dependency, so the calling widget won't
-  /// rebuild when the controller's value changes.
+  /// Throws a [FlutterError] if the scope is absent. The lookup depends on
+  /// the scope, not its value. Use a [ValueListenableBuilder] below the scope
+  /// to observe changes, which are delivered synchronously during build.
+  static ValueListenable<Set<WidgetState>> flagsOf<T extends PureState>(BuildContext context) =>
+      maybeFlagsOf<T>(context) ??
+      (throw _missingScope(
+        context,
+        method: 'flagsOf<$T>',
+        scope: 'PureStateScope<$T>',
+        hint: 'The type argument must match the scope exactly, including the type of any selection identifier.',
+      ));
+
+  /// Returns the flags as in [flagsOf], or null if the scope is absent.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf<T extends PureState>(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_FlagsScope<T>>()?.flags;
+
+  /// Returns the innermost scope's flags, regardless of snapshot type.
   ///
-  /// Throws if no [PureStateScope] of exactly this type is found.
-  static WidgetStatesController controllerOf<T extends PureState>(BuildContext context) {
-    final inherited =
-        context.getElementForInheritedWidgetOfExactType<_PureStateScopeInherited<T>>()?.widget
-            as _PureStateScopeInherited<T>?;
+  /// Throws a [FlutterError] if no scope exists. Prefer [flagsOf] to
+  /// distinguish nested controls.
+  static ValueListenable<Set<WidgetState>> flagsOfNearest(BuildContext context) =>
+      maybeFlagsOfNearest(context) ??
+      (throw _missingScope(
+        context,
+        method: 'flagsOfNearest',
+        scope: 'PureStateScope',
+        hint: 'Look up the flags from a context below a Pure control or a PureStateScope.',
+      ));
 
-    if (inherited == null) {
-      throw FlutterError.fromParts([
-        ErrorSummary(
-          'PureStateScope.controllerOf<$T>() called with a context that does not contain a PureStateScope<$T>.',
-        ),
-        ErrorDescription('No PureStateScope<$T> was found above this widget.'),
-        ErrorHint(
-          'Ensure that a PureStateScope is above this widget in the tree.\n'
-          'Example:\n'
-          '  PureStateScope<YourStateType>(\n'
-          '    value: YourStateType(...),\n'
-          '    child: YourWidget(),\n'
-          '  )',
-        ),
-        context.describeElement('The context used was'),
-      ]);
-    }
-
-    return inherited.controller;
-  }
-
-  /// Gets the [WidgetStatesController] from the nearest [PureStateScope<T>].
-  ///
-  /// Returns null if no scope is found.
-  ///
-  /// This method does not create a dependency.
-  static WidgetStatesController? maybeControllerOf<T extends PureState>(BuildContext context) {
-    final inherited =
-        context.getElementForInheritedWidgetOfExactType<_PureStateScopeInherited<T>>()?.widget
-            as _PureStateScopeInherited<T>?;
-
-    return inherited?.controller;
-  }
-
-  /// Gets the [WidgetStatesController] from the nearest [PureStateScope] of
-  /// **any** state type, walking ancestor elements.
-  ///
-  /// Type-erased escape hatch for generic consumers (for example a style
-  /// builder that doesn't know the concrete [PureState] subtype). Unlike
-  /// [controllerOf], which is an O(1) lookup keyed by the exact scope type,
-  /// this walks up the element tree and returns whichever scope is innermost —
-  /// in nested scopes (an option inside a select, an item inside a menu) that
-  /// may not be the scope you expect. Prefer [controllerOf] whenever the state
-  /// type is known.
-  ///
-  /// Throws if no [PureStateScope] of any type is found.
-  static WidgetStatesController controllerOfNearest(BuildContext context) {
-    final controller = maybeControllerOfNearest(context);
-
-    if (controller == null) {
-      throw FlutterError.fromParts([
-        ErrorSummary(
-          'PureStateScope.controllerOfNearest() called with a context that does not contain a PureStateScope.',
-        ),
-        ErrorDescription('No PureStateScope was found above this widget.'),
-        ErrorHint(
-          'Ensure that a PureStateScope is above this widget in the tree.\n'
-          'Example:\n'
-          '  PureStateScope<YourStateType>(\n'
-          '    value: YourStateType(...),\n'
-          '    child: YourWidget(),\n'
-          '  )',
-        ),
-        context.describeElement('The context used was'),
-      ]);
-    }
-
-    return controller;
-  }
-
-  /// Gets the [WidgetStatesController] from the nearest [PureStateScope] of
-  /// **any** state type, or null if none is found.
-  ///
-  /// Type-erased variant of [maybeControllerOf]; see [controllerOfNearest]
-  /// for the trade-offs.
-  static WidgetStatesController? maybeControllerOfNearest(BuildContext context) {
-    _PureStateScopeInherited<PureState>? inherited;
-    context.visitAncestorElements((element) {
-      final widget = element.widget;
-      if (widget is _PureStateScopeInherited<PureState>) {
-        inherited = widget;
-
-        return false; // Stop walking
-      }
-
-      return true; // Continue walking
-    });
-
-    return inherited?.controller;
-  }
+  /// Returns the flags as in [flagsOfNearest], or null if no scope exists.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOfNearest(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_NearestFlags>()?.flags;
 
   /// The state value to provide to descendant widgets.
   final T value;
@@ -176,40 +113,28 @@ class PureStateScope<T extends PureState> extends StatefulWidget {
 }
 
 class _PureStateScopeState<T extends PureState> extends State<PureStateScope<T>> {
-  late final WidgetStatesController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = WidgetStatesController();
-    // Pushes the snapshot wholesale: any state a consumer set directly on the
-    // controller is overwritten on the next sync. The controller mirrors the
-    // scope's value; it is not a place for third parties to store extra state.
-    _controller.value = {...widget.value.states};
-  }
+  late final _source = ValueNotifier(widget.value.states);
+  late final _flags = _Flags(_source);
 
   @override
   void didUpdateWidget(PureStateScope<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-
-    // Update controller value if states changed. Listeners hear this during
-    // build, so only descendants of the scope should listen to the controller.
-    // The copy keeps the controller's own set mutable for
-    // WidgetStatesController.update.
     if (!setEquals(widget.value.states, oldWidget.value.states)) {
-      _controller.value = {...widget.value.states};
+      _source.value = widget.value.states;
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _source.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _PureStateScopeInherited<T>(value: widget.value, controller: _controller, child: widget.child);
+  Widget build(BuildContext context) => _NearestFlags(
+    _flags,
+    child: _FlagsScope<T>(_flags, child: _Snapshot<T>(widget.value, child: widget.child)),
+  );
 }
 
 /// Internal helper that installs a [PureStateScope] around either a static

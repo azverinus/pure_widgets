@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_widgets/src/state/pure_state.dart';
@@ -18,8 +19,8 @@ class OtherPureState extends PureState {
 
 void main() {
   group('PureStateScope', () {
-    testWidgets('provides controller to descendants', (tester) async {
-      WidgetStatesController? capturedController;
+    testWidgets('provides flags to descendants', (tester) async {
+      ValueListenable<Set<WidgetState>>? capturedController;
       final testState = TestPureState(states: const {WidgetState.focused, WidgetState.hovered}, label: 'test');
 
       await tester.pumpWidget(
@@ -27,7 +28,7 @@ void main() {
           value: testState,
           child: Builder(
             builder: (context) {
-              capturedController = PureState.controllerOf<TestPureState>(context);
+              capturedController = PureState.flagsOf<TestPureState>(context);
               return const SizedBox();
             },
           ),
@@ -39,8 +40,8 @@ void main() {
       expect(capturedController!.value, contains(WidgetState.hovered));
     });
 
-    testWidgets('updates controller when states change', (tester) async {
-      WidgetStatesController? capturedController;
+    testWidgets('updates flags when states change', (tester) async {
+      ValueListenable<Set<WidgetState>>? capturedController;
       var testState = TestPureState(states: const {WidgetState.focused}, label: 'test');
 
       await tester.pumpWidget(
@@ -53,7 +54,7 @@ void main() {
                 child: Builder(
                   builder: (context) {
                     // Get fresh controller reference each build
-                    capturedController = PureState.controllerOf<TestPureState>(context);
+                    capturedController = PureState.flagsOf<TestPureState>(context);
                     return Center(
                       child: ElevatedButton(
                         onPressed: () {
@@ -86,60 +87,44 @@ void main() {
       expect(capturedController!.value, equals({WidgetState.focused, WidgetState.pressed}));
     });
 
-    testWidgets('controllerOf does not create dependency', (tester) async {
-      var buildCount = 0;
-      WidgetStatesController? capturedController;
-      final testState = TestPureState(states: const {WidgetState.focused}, label: 'test');
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(splashFactory: NoSplash.splashFactory),
-          home: PureStateScope<TestPureState>(
-            value: testState,
-            child: StatefulBuilder(
-              builder: (context, setState) => Scaffold(
-                body: Column(
-                  children: [
-                    Builder(
-                      builder: (context) {
-                        buildCount++;
-                        capturedController = PureState.controllerOf<TestPureState>(context);
-                        return Text('Build count: $buildCount');
-                      },
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        // Manually update the controller value
-                        capturedController!.value = {WidgetState.pressed};
-                      },
-                      child: const Text('Update'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+    testWidgets('flagsOf subscribes only to flag changes without rebuilding the reader', (tester) async {
+      var builds = 0;
+      var notifications = 0;
+      void listener() => notifications++;
+      late ValueListenable<Set<WidgetState>> flags;
+      final reader = Builder(
+        builder: (context) {
+          builds++;
+          flags = PureState.flagsOf<TestPureState>(context);
+          return const SizedBox();
+        },
       );
-
-      expect(buildCount, equals(1));
-
-      // Update controller value directly
-      await tester.tap(find.byType(TextButton));
-      await tester.pump();
-
-      // Build count should not increase since controllerOf doesn't create dependency
-      expect(buildCount, equals(1));
-      expect(capturedController!.value, equals({WidgetState.pressed}));
+      Widget scope(String label, Set<WidgetState> states) => PureStateScope(
+        value: TestPureState(states: states, label: label),
+        child: reader,
+      );
+      await tester.pumpWidget(scope('a', {WidgetState.focused}));
+      final retained = flags.value;
+      flags.addListener(listener);
+      await tester.pumpWidget(scope('b', {WidgetState.focused}));
+      expect(notifications, 0);
+      await tester.pumpWidget(scope('b', {WidgetState.pressed}));
+      expect(notifications, 1);
+      expect(builds, 1);
+      expect(retained, {WidgetState.focused});
+      expect(flags.value, {WidgetState.pressed});
+      flags.removeListener(listener);
+      await tester.pumpWidget(scope('b', {}));
+      expect(notifications, 1);
     });
 
-    testWidgets('maybeControllerOf returns null when no scope', (tester) async {
-      WidgetStatesController? capturedController;
+    testWidgets('maybeFlagsOf returns null when no scope', (tester) async {
+      ValueListenable<Set<WidgetState>>? capturedController;
 
       await tester.pumpWidget(
         Builder(
           builder: (context) {
-            capturedController = PureState.maybeControllerOf<TestPureState>(context);
+            capturedController = PureState.maybeFlagsOf<TestPureState>(context);
             return const SizedBox();
           },
         ),
@@ -148,30 +133,40 @@ void main() {
       expect(capturedController, isNull);
     });
 
-    testWidgets('controllerOf throws when no scope', (tester) async {
+    testWidgets('flagsOf throws when no scope', (tester) async {
       await tester.pumpWidget(Builder(builder: (context) => const SizedBox()));
 
       expect(
-        () => PureState.controllerOf<TestPureState>(tester.element(find.byType(SizedBox))),
-        throwsA(isA<FlutterError>()),
+        () => PureState.flagsOf<TestPureState>(tester.element(find.byType(SizedBox))),
+        throwsA(
+          isA<FlutterError>().having(
+            (error) => error.toStringDeep(),
+            'diagnostics',
+            allOf(
+              contains('PureStateScope<TestPureState>'),
+              contains('must match the scope exactly'),
+              contains('The context used was'),
+            ),
+          ),
+        ),
       );
     });
 
     testWidgets('typed lookup skips unrelated nested scopes', (tester) async {
-      WidgetStatesController? outerController;
-      WidgetStatesController? resolvedController;
+      ValueListenable<Set<WidgetState>>? outerController;
+      ValueListenable<Set<WidgetState>>? resolvedController;
 
       await tester.pumpWidget(
         PureStateScope<TestPureState>(
           value: TestPureState(states: const {WidgetState.focused}, label: 'outer'),
           child: Builder(
             builder: (outerContext) {
-              outerController = PureState.controllerOf<TestPureState>(outerContext);
+              outerController = PureState.flagsOf<TestPureState>(outerContext);
               return PureStateScope<OtherPureState>(
                 value: OtherPureState(states: const {WidgetState.hovered}),
                 child: Builder(
                   builder: (innerContext) {
-                    resolvedController = PureState.controllerOf<TestPureState>(innerContext);
+                    resolvedController = PureState.flagsOf<TestPureState>(innerContext);
                     return const SizedBox();
                   },
                 ),
@@ -183,25 +178,6 @@ void main() {
 
       expect(resolvedController, same(outerController));
       expect(resolvedController!.value, {WidgetState.focused});
-    });
-
-    testWidgets('the controller accepts in-place updates', (tester) async {
-      late WidgetStatesController controller;
-      await tester.pumpWidget(
-        PureStateScope<OtherPureState>(
-          value: OtherPureState(states: const {WidgetState.hovered}),
-          child: Builder(
-            builder: (context) {
-              controller = PureState.controllerOf<OtherPureState>(context);
-
-              return const SizedBox();
-            },
-          ),
-        ),
-      );
-
-      expect(() => controller.update(WidgetState.pressed, true), returnsNormally);
-      expect(controller.value, {WidgetState.hovered, WidgetState.pressed});
     });
 
     testWidgets('dependents rebuild when only subclass props change, not for an equal snapshot', (tester) async {

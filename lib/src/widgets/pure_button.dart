@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../state/focusable_detector.dart';
@@ -17,15 +18,15 @@ class PureButtonState extends PureState {
   /// Returns the nearest [PureButtonState] provided by [PureStateScope].
   static PureButtonState of(BuildContext context) => PureState.of(context);
 
-  /// Returns the nearest [PureButtonState], if one is available.
+  /// Returns the nearest [PureButtonState], if available.
   static PureButtonState? maybeOf(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest state scope.
-  static WidgetStatesController controllerOf(BuildContext context) => PureState.controllerOf<PureButtonState>(context);
+  /// Returns read-only flags from the nearest state scope.
+  static ValueListenable<Set<WidgetState>> flagsOf(BuildContext context) => PureState.flagsOf<PureButtonState>(context);
 
-  /// Returns the nearest state scope's controller, if one is available.
-  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
-      PureState.maybeControllerOf<PureButtonState>(context);
+  /// Returns the nearest state scope's flags, if available.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf(BuildContext context) =>
+      PureState.maybeFlagsOf<PureButtonState>(context);
 
   @override
   List<Object?> get props => [...super.props];

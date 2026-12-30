@@ -1,6 +1,7 @@
 // Ported from naked_ui; style lints relaxed to keep the upstream diff minimal.
 // ignore_for_file: always_put_control_body_on_new_line, cascade_invocations
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -472,32 +473,32 @@ void main() {
       expect(second.hasFocus, isTrue);
     });
 
-    testWidgets('shares state and controller through every builder', (tester) async {
+    testWidgets('shares state and flags through every builder', (tester) async {
       final states = <PureDisclosureState>[];
-      final controllers = <WidgetStatesController>[];
+      final controllers = <ValueListenable<Set<WidgetState>>>[];
       await tester.pumpMaterialWidget(
         PureDisclosure(
           defaultExpanded: true,
           builder: (context, state, child) {
             states.add(state);
-            controllers.add(PureDisclosureState.controllerOf(context));
+            controllers.add(PureDisclosureState.flagsOf(context));
             return child!;
           },
           panel: Builder(
             builder: (context) {
               states.add(PureDisclosureState.of(context));
-              controllers.add(PureDisclosureState.controllerOf(context));
+              controllers.add(PureDisclosureState.flagsOf(context));
               return const Text('Panel');
             },
           ),
           transitionBuilder: (context, animation, child) {
             states.add(PureDisclosureState.of(context));
-            controllers.add(PureDisclosureState.controllerOf(context));
+            controllers.add(PureDisclosureState.flagsOf(context));
             return child;
           },
           itemBuilder: (context, state, child) {
             states.add(state);
-            controllers.add(PureDisclosureState.controllerOf(context));
+            controllers.add(PureDisclosureState.flagsOf(context));
             return child!;
           },
           child: const Text('Static'),
@@ -510,12 +511,12 @@ void main() {
       expect(states.first.isSelected, isTrue);
     });
 
-    testWidgets('semantic exclusion preserves panel and controller identity', (tester) async {
+    testWidgets('semantic exclusion preserves panel and flags identity', (tester) async {
       var excludeSemantics = false;
       var initializations = 0;
       var disposals = 0;
-      WidgetStatesController? controller;
-      late WidgetStatesController latestController;
+      ValueListenable<Set<WidgetState>>? controller;
+      late ValueListenable<Set<WidgetState>> latestController;
       late StateSetter rebuild;
       await tester.pumpMaterialWidget(
         StatefulBuilder(
@@ -525,7 +526,7 @@ void main() {
               defaultExpanded: true,
               excludeSemantics: excludeSemantics,
               builder: (context, state, child) {
-                latestController = PureDisclosureState.controllerOf(context);
+                latestController = PureDisclosureState.flagsOf(context);
                 controller ??= latestController;
                 return child!;
               },

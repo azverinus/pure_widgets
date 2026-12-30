@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -32,12 +33,12 @@ class PureMenuState extends PureState {
   /// Returns the nearest [PureMenuState] if available.
   static PureMenuState? maybeOf(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf(BuildContext context) => PureState.controllerOf<PureMenuState>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf(BuildContext context) => PureState.flagsOf<PureMenuState>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf(BuildContext context) =>
-      PureState.maybeControllerOf<PureMenuState>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf(BuildContext context) =>
+      PureState.maybeFlagsOf<PureMenuState>(context);
 }
 
 /// Immutable view passed to the builders of [PureMenuItem],
@@ -50,7 +51,7 @@ class PureMenuItemState<T> extends PureState {
   final T value;
 
   @override
-  List<Object?> get props => [...super.props, value];
+  List<Object?> get props => [...super.props, ValueKey(value)];
 
   /// Returns the nearest [PureMenuItemState] of the requested type.
   static PureMenuItemState<S> of<S>(BuildContext context) => PureState.of(context);
@@ -58,13 +59,13 @@ class PureMenuItemState<T> extends PureState {
   /// Returns the nearest [PureMenuItemState] if available.
   static PureMenuItemState<S>? maybeOf<S>(BuildContext context) => PureState.maybeOf(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope.
-  static WidgetStatesController controllerOf<S>(BuildContext context) =>
-      PureState.controllerOf<PureMenuItemState<S>>(context);
+  /// Returns read-only flags from the nearest scope.
+  static ValueListenable<Set<WidgetState>> flagsOf<S>(BuildContext context) =>
+      PureState.flagsOf<PureMenuItemState<S>>(context);
 
-  /// Returns the [WidgetStatesController] from the nearest scope, if any.
-  static WidgetStatesController? maybeControllerOf<S>(BuildContext context) =>
-      PureState.maybeControllerOf<PureMenuItemState<S>>(context);
+  /// Returns read-only flags from the nearest scope, if any.
+  static ValueListenable<Set<WidgetState>>? maybeFlagsOf<S>(BuildContext context) =>
+      PureState.maybeFlagsOf<PureMenuItemState<S>>(context);
 }
 
 /// Internal scope provided by [PureMenu] and [PureMenuSubmenu] to their panels.
