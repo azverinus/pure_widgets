@@ -78,7 +78,6 @@ void main() {
           status: PurePinFieldStatus.error,
           isComplete: false,
           isReadOnly: false,
-          obscureValue: false,
           errorAnimationValue: 0.5,
           successAnimationValue: 0,
         ),
@@ -93,7 +92,6 @@ void main() {
           isFilled: false,
           isActive: true,
           status: PurePinFieldStatus.idle,
-          obscureValue: false,
         ),
       ),
       _ContractCase(

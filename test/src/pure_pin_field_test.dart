@@ -57,6 +57,20 @@ void main() {
     ),
   );
 
+  // Whether [field] builds a secret PIN instead of a one-time code.
+  var secret = false;
+
+  /// Runs mode-independent behaviour against both constructors.
+  void groupInBothModes(String description, void Function() body) {
+    for (final isSecret in [false, true]) {
+      group('$description (${isSecret ? 'secret' : 'otp'})', () {
+        setUp(() => secret = isSecret);
+        tearDown(() => secret = false);
+        body();
+      });
+    }
+  }
+
   Widget field({
     int length = 4,
     TextEditingController? controller,
@@ -64,7 +78,6 @@ void main() {
     bool enabled = true,
     bool autofocus = true,
     bool showSystemKeyboard = true,
-    bool obscureValue = false,
     bool unfocusOnComplete = true,
     PurePinFieldStatus status = PurePinFieldStatus.idle,
     RegExp? allowedCharacters,
@@ -78,43 +91,49 @@ void main() {
     String? semanticHint,
     void Function(PurePinFieldState state)? onFieldState,
     void Function(PurePinFieldSlotState state)? onSlotState,
-  }) => PurePinField(
-    length: length,
-    controller: controller,
-    focusNode: focusNode,
-    enabled: enabled,
-    autofocus: autofocus,
-    showSystemKeyboard: showSystemKeyboard,
-    obscureValue: obscureValue,
-    unfocusOnComplete: unfocusOnComplete,
-    status: status,
-    allowedCharacters: allowedCharacters,
-    contextMenuBuilder: contextMenuBuilder,
-    errorDisplayDuration: errorDisplayDuration,
-    onChanged: onChanged,
-    onCompleted: onCompleted,
-    onErrorCycleComplete: onErrorCycleComplete,
-    onTap: onTap,
-    semanticLabel: semanticLabel,
-    semanticHint: semanticHint,
-    builder: (context, state, slots) {
+  }) {
+    Widget builder(BuildContext context, PurePinFieldState state, List<Widget> slots) {
       onFieldState?.call(state);
 
       return Row(mainAxisSize: MainAxisSize.min, children: slots);
-    },
-    slotBuilder: (context, state) {
+    }
+
+    Widget slotBuilder(BuildContext context, PurePinFieldSlotState state) {
       onSlotState?.call(state);
 
-      return SizedBox(
-        width: 40,
-        height: 48,
-        child: Text(state.isFilled ? (state.obscureValue ? '•' : state.character!) : '_'),
-      );
-    },
-  );
+      return SizedBox(width: 40, height: 48, child: Text(state.isFilled ? (state.character ?? '•') : '_'));
+    }
+
+    final createField = secret ? PurePinField.new : PurePinField.otp;
+    return createField(
+      length: length,
+      controller: controller,
+      focusNode: focusNode,
+      enabled: enabled,
+      autofocus: autofocus,
+      showSystemKeyboard: showSystemKeyboard,
+      unfocusOnComplete: unfocusOnComplete,
+      status: status,
+      allowedCharacters: allowedCharacters,
+      contextMenuBuilder: contextMenuBuilder,
+      errorDisplayDuration: errorDisplayDuration,
+      onChanged: onChanged,
+      onCompleted: onCompleted,
+      onErrorCycleComplete: onErrorCycleComplete,
+      onTap: onTap,
+      semanticLabel: semanticLabel,
+      semanticHint: semanticHint,
+      builder: builder,
+      slotBuilder: slotBuilder,
+    );
+  }
 
   Future<void> type(WidgetTester tester, String text) async {
-    await tester.enterText(find.byType(EditableText), text);
+    // WidgetTester.enterText looks for the exact SDK type and misses
+    // password editors that specialize EditableText.
+    tester.state<EditableTextState>(find.bySubtype<EditableText>()).requestKeyboard();
+    await tester.pump();
+    tester.testTextInput.enterText(text);
     await tester.pump();
   }
 
@@ -285,7 +304,7 @@ void main() {
                     controller: controller,
                     autofocus: false,
                     length: length,
-                    onFieldState: (state) => snapshots.add(state.value),
+                    onFieldState: (state) => snapshots.add(state.value!),
                     onChanged: callbacks.add,
                     onCompleted: callbacks.add,
                   );
@@ -354,7 +373,7 @@ void main() {
     });
   });
 
-  group('PurePinField focus and keyboard', () {
+  groupInBothModes('PurePinField focus and keyboard', () {
     testWidgets('tapping shows and reopens the keyboard with one callback per tap', (tester) async {
       final focusNode = FocusNode();
       final controller = TextEditingController();
@@ -425,7 +444,7 @@ void main() {
       );
       await tester.tap(find.byType(PurePinField));
       await tester.pumpAndSettle();
-      FocusNode editorNode() => tester.widget<EditableText>(find.byType(EditableText)).focusNode;
+      FocusNode editorNode() => tester.widget<EditableText>(find.bySubtype<EditableText>()).focusNode;
       expect(editorNode().hasPrimaryFocus, isTrue);
 
       external.value = supplied;
@@ -507,7 +526,7 @@ void main() {
         (node) => !node.isMergedIntoParent && node.getSemanticsData().flagsCollection.isTextField,
       );
       final data = editor.evaluate().single.getSemanticsData();
-      expect(data.value, '12');
+      expect(data.value, secret ? '••' : '12');
       expect(data.flagsCollection.isEnabled, Tristate.isFalse);
       expect(data.flagsCollection.isFocused, Tristate.none);
       for (final action in [
@@ -526,7 +545,7 @@ void main() {
     });
   });
 
-  group('PurePinField completion', () {
+  groupInBothModes('PurePinField completion', () {
     testWidgets('rapid edits report only the surviving completion once', (tester) async {
       final controller = TextEditingController();
       addTearDown(controller.dispose);
@@ -607,7 +626,7 @@ void main() {
     });
   });
 
-  group('PurePinField error cycle', () {
+  groupInBothModes('PurePinField error cycle', () {
     testWidgets('clearing an error does not take focus after Tab leaves the PIN', (tester) async {
       final controller = TextEditingController(text: '12');
       final pin = FocusNode();
@@ -765,7 +784,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(last!.value, '1234');
+      expect(last!.value, secret ? isNull : '1234');
 
       setStatus(() => status = PurePinFieldStatus.error);
       await tester.pump();
@@ -783,7 +802,7 @@ void main() {
     });
   });
 
-  group('PurePinField reduced motion', () {
+  groupInBothModes('PurePinField reduced motion', () {
     for (final request in ReducedMotionRequest.values) {
       testWidgets('skips both animations with ${request.label} but keeps the error delay', (tester) async {
         final motion = ReducedMotionSwitch(tester);
@@ -834,17 +853,36 @@ void main() {
     }
   });
 
-  group('PurePinField state surface', () {
-    testWidgets('obscureValue reaches every slot', (tester) async {
-      final byIndex = <int, PurePinFieldSlotState>{};
-      await tester.pumpWidget(host(field(obscureValue: true, onSlotState: (s) => byIndex[s.index] = s)));
-      await tester.pump();
-
-      await type(tester, '12');
-
-      expect(byIndex.values, isNotEmpty);
-      expect(byIndex.values.every((s) => s.obscureValue), isTrue);
-      expect(find.text('•'), findsNWidgets(2));
+  groupInBothModes('PurePinField state surface', () {
+    testWidgets('the visual slots follow hover and press on the editor', (tester) async {
+      PurePinFieldSlotState? first;
+      await tester.pumpWidget(
+        host(
+          field(
+            onSlotState: (slot) {
+              if (slot.index == 0) {
+                first = slot;
+              }
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      final center = tester.getCenter(find.byType(PurePinField));
+      await mouse.addPointer(location: center);
+      await tester.pumpAndSettle();
+      expect(first!.isHovered, isTrue);
+      await mouse.down(center);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(first!.isPressed, isTrue);
+      await mouse.up();
+      await mouse.moveTo(Offset.zero);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(first!.isHovered, isFalse);
+      expect(first!.isPressed, isFalse);
     });
 
     testWidgets('only the active slot carries focused state', (tester) async {
@@ -992,7 +1030,7 @@ void main() {
       host(
         ValueListenableBuilder<bool>(
           valueListenable: excluded,
-          builder: (context, value, child) => PurePinField(
+          builder: (context, value, child) => PurePinField.otp(
             length: 4,
             focusNode: focusNode,
             autofocus: true,
@@ -1039,7 +1077,7 @@ void main() {
     expect(editor.evaluate().single.getSemanticsData().value, '123');
   });
 
-  group('PurePinField selection menu', () {
+  groupInBothModes('PurePinField selection menu', () {
     void mockClipboard(WidgetTester tester, String text) {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'Clipboard.getData') {
@@ -1132,7 +1170,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(controller.text, '1357');
-      expect(find.text('7'), findsOneWidget);
+      expect(find.text(secret ? '•' : '7'), findsNWidgets(secret ? 4 : 1));
       expect(callbacks, ['changed:1357', 'completed:1357']);
     }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 

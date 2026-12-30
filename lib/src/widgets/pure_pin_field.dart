@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../state/pure_state.dart';
 import '../state/state_scope.dart';
+import '../utils/redacted_text_controller.dart';
 import '../utils/reduced_motion.dart';
 import 'pure_text_field.dart';
 
@@ -40,13 +41,15 @@ class PurePinFieldState extends PureState {
     required this.status,
     required this.isComplete,
     required this.isReadOnly,
-    required this.obscureValue,
     required this.errorAnimationValue,
     required this.successAnimationValue,
   });
 
-  /// The current (normalized) input value.
-  final String value;
+  /// The current normalized one-time code, or null for a secret PIN.
+  ///
+  /// Only [PurePinField.otp] provides it. Read a secret through
+  /// [PurePinField.controller] or the field's callbacks instead.
+  final String? value;
 
   /// The total number of slots.
   final int length;
@@ -65,9 +68,6 @@ class PurePinFieldState extends PureState {
 
   /// Whether input is read-only (or the system keyboard is suppressed).
   final bool isReadOnly;
-
-  /// Whether slot characters should be masked.
-  final bool obscureValue;
 
   /// The error animation progress (0..1).
   final double errorAnimationValue;
@@ -99,7 +99,6 @@ class PurePinFieldState extends PureState {
     status,
     isComplete,
     isReadOnly,
-    obscureValue,
     errorAnimationValue,
     successAnimationValue,
   ];
@@ -115,13 +114,14 @@ class PurePinFieldSlotState extends PureState {
     required this.isFilled,
     required this.isActive,
     required this.status,
-    required this.obscureValue,
   });
 
   /// The slot position.
   final int index;
 
-  /// The character in this slot, or null when empty.
+  /// The character in this slot, or null when it is empty or holds a secret.
+  ///
+  /// Only [PurePinField.otp] provides it. Use [isFilled] for occupancy.
   final String? character;
 
   /// Whether this slot holds a character.
@@ -132,9 +132,6 @@ class PurePinFieldSlotState extends PureState {
 
   /// The field's visual status.
   final PurePinFieldStatus status;
-
-  /// Whether the character should be masked.
-  final bool obscureValue;
 
   /// Returns the nearest [PurePinFieldSlotState] provided by [PureStateScope].
   static PurePinFieldSlotState of(BuildContext context) => PureState.of(context);
@@ -151,10 +148,43 @@ class PurePinFieldSlotState extends PureState {
       PureState.maybeControllerOf<PurePinFieldSlotState>(context);
 
   @override
-  List<Object?> get props => [...super.props, index, character, isFilled, isActive, status, obscureValue];
+  List<Object?> get props => [...super.props, index, character, isFilled, isActive, status];
 }
 
 /// A headless field for PINs and one-time codes.
+///
+/// The default constructor is for a secret, such as an unlock PIN. The editor is
+/// obscured. The snapshots supplied to [builder], [slotBuilder] and their
+/// descendants expose slot occupancy and hide the characters. Use [PurePinField.otp] for a
+/// one-time code with visible characters and code autofill.
+///
+/// ```dart
+/// import 'package:flutter/widgets.dart';
+/// import 'package:pure_widgets/pure_widgets.dart';
+///
+/// Widget unlockPin(ValueChanged<String> onCompleted) => PurePinField(
+///   length: 4,
+///   semanticLabel: 'PIN',
+///   onCompleted: onCompleted,
+///   builder: (context, state, slots) => Row(children: slots),
+///   slotBuilder: (context, slot) => Text(slot.isFilled ? '•' : '_'),
+/// );
+///
+/// Widget smsCode(ValueChanged<String> onCompleted) => PurePinField.otp(
+///   length: 6,
+///   semanticLabel: 'Code from SMS',
+///   onCompleted: onCompleted,
+///   builder: (context, state, slots) => Row(children: slots),
+///   slotBuilder: (context, slot) => Text(slot.character ?? '_'),
+/// );
+/// ```
+///
+/// Masking has limits. The plaintext still reaches the owner through
+/// [controller], [onChanged] and [onCompleted], the platform input method and
+/// any autofill service, and a [contextMenuBuilder] through its
+/// [EditableTextState]. A plain [TextEditingController] prints its text in
+/// [toString] and in widget dumps. Omit [controller], or supply a subclass that
+/// overrides [toString], to keep the secret out of debug output.
 ///
 /// A hidden [PureTextField] handles keyboard input, autofill, and paste. The
 /// [builder] and [slotBuilder] draw the visual representation, which is not
@@ -169,7 +199,10 @@ class PurePinFieldSlotState extends PureState {
 /// error animation plays, the input clears after [errorDisplayDuration], and
 /// [onErrorCycleComplete] fires — set [status] back to idle there.
 class PurePinField extends StatefulWidget {
-  /// Creates a headless pin field with [length] slots.
+  /// Creates a headless field for a secret PIN with [length] slots.
+  ///
+  /// The editor is obscured, and input-method personalization, suggestions and
+  /// autocorrection are off.
   const PurePinField({
     required this.length,
     required this.builder,
@@ -182,7 +215,6 @@ class PurePinField extends StatefulWidget {
     this.readOnly = false,
     this.autofocus = false,
     this.showSystemKeyboard = true,
-    this.obscureValue = false,
     this.status = PurePinFieldStatus.idle,
     this.allowedCharacters,
     this.keyboardType,
@@ -199,8 +231,47 @@ class PurePinField extends StatefulWidget {
     this.excludeSemantics = false,
     this.stateAnimationDuration,
     this.errorDisplayDuration,
-  }) : assert(controller == null || initialValue == null, 'initialValue must be null when controller is provided'),
+  }) : _isSecret = true,
+       assert(controller == null || initialValue == null, 'initialValue must be null when controller is provided'),
        assert(length > 0, 'length must be greater than 0');
+
+  /// Creates a headless field for a one-time code with [length] slots.
+  ///
+  /// Builders receive the characters, assistive technologies read the code, and
+  /// [autofillHints] defaults to [AutofillHints.oneTimeCode].
+  const PurePinField.otp({
+    required this.length,
+    required this.builder,
+    required this.slotBuilder,
+    super.key,
+    this.controller,
+    this.focusNode,
+    this.initialValue,
+    this.enabled = true,
+    this.readOnly = false,
+    this.autofocus = false,
+    this.showSystemKeyboard = true,
+    this.status = PurePinFieldStatus.idle,
+    this.allowedCharacters,
+    this.keyboardType,
+    this.textInputAction,
+    this.autofillHints = const [AutofillHints.oneTimeCode],
+    this.contextMenuBuilder,
+    this.onChanged,
+    this.onCompleted,
+    this.onErrorCycleComplete,
+    this.onTap,
+    this.unfocusOnComplete = true,
+    this.semanticLabel,
+    this.semanticHint,
+    this.excludeSemantics = false,
+    this.stateAnimationDuration,
+    this.errorDisplayDuration,
+  }) : _isSecret = false,
+       assert(controller == null || initialValue == null, 'initialValue must be null when controller is provided'),
+       assert(length > 0, 'length must be greater than 0');
+
+  final bool _isSecret;
 
   /// The number of character slots.
   final int length;
@@ -241,11 +312,6 @@ class PurePinField extends StatefulWidget {
   /// [controller].
   final bool showSystemKeyboard;
 
-  /// Whether the slot builder should visually mask characters.
-  ///
-  /// This flag does not obscure the editor's value or its accessibility output.
-  final bool obscureValue;
-
   /// The visual status driving the error/success cycles.
   final PurePinFieldStatus status;
 
@@ -258,6 +324,8 @@ class PurePinField extends StatefulWidget {
   final RegExp? allowedCharacters;
 
   /// Overrides the keyboard type while the editor is writable.
+  ///
+  /// For a secret, a number keyboard always requests its password variant.
   final TextInputType? keyboardType;
 
   /// Overrides the keyboard action button.
@@ -272,7 +340,9 @@ class PurePinField extends StatefulWidget {
 
   /// Autofill hints for the hidden field.
   ///
-  /// `[AutofillHints.oneTimeCode]` enables iOS SMS code autofill.
+  /// [PurePinField.otp] defaults to [AutofillHints.oneTimeCode], which enables
+  /// iOS SMS code autofill. A secret has no hints by default and ignores
+  /// [AutofillHints.oneTimeCode].
   final Iterable<String>? autofillHints;
 
   /// Called with the new normalized input value after the frame.
@@ -356,14 +426,37 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
 
   RegExp get _characterPattern => widget.allowedCharacters ?? _digits;
 
-  TextInputType get _keyboardType => _isReadOnly
-      ? TextInputType.none
-      : widget.keyboardType ?? (widget.allowedCharacters == null ? TextInputType.number : TextInputType.text);
+  TextInputType get _keyboardType {
+    if (_isReadOnly) {
+      return TextInputType.none;
+    }
+    final type = widget.keyboardType ?? (widget.allowedCharacters == null ? TextInputType.number : TextInputType.text);
+    if (!widget._isSecret || type.index != TextInputType.number.index) {
+      return type;
+    }
+
+    // Android ignores obscureText for number input and needs this flag.
+    return TextInputType.numberWithOptions(signed: type.signed, decimal: type.decimal, password: true);
+  }
+
+  Iterable<String>? get _autofillHints {
+    final hints = widget.autofillHints;
+    if (!widget._isSecret || hints == null) {
+      return hints;
+    }
+    final allowed = [
+      for (final hint in hints)
+        if (hint != AutofillHints.oneTimeCode) hint,
+    ];
+
+    // Null disables autofill. An empty list would leave it to heuristics.
+    return allowed.isEmpty ? null : allowed;
+  }
 
   @override
   void initState() {
     super.initState();
-    _controller = widget.controller ?? TextEditingController(text: _normalize(widget.initialValue ?? ''));
+    _controller = widget.controller ?? RedactedTextEditingController(text: _normalize(widget.initialValue ?? ''));
     // Seed the first snapshot and callback baseline with normalized text,
     // including when the caller supplies the controller.
     _normalizeControllerAfterBuild();
@@ -428,7 +521,7 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
 
       _controller =
           widget.controller ??
-          TextEditingController(
+          RedactedTextEditingController(
             text: _normalize(oldWidget.controller?.text ?? _controller?.text ?? widget.initialValue ?? ''),
           );
 
@@ -656,8 +749,7 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
     }
   }
 
-  PurePinFieldState _buildFieldState(Set<WidgetState> textFieldStates) {
-    final value = _normalize(_effectiveController.text);
+  PurePinFieldState _buildFieldState(Set<WidgetState> textFieldStates, String value) {
     final filledLength = value.characters.length;
     final isFocused = _effectiveFocusNode.hasFocus;
     final isSuccess = widget.status == PurePinFieldStatus.success;
@@ -666,20 +758,20 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
 
     return PurePinFieldState(
       states: {...textFieldStates, if (_showTransientError) WidgetState.error, if (isSuccess) WidgetState.selected},
-      value: value,
+      value: widget._isSecret ? null : value,
       length: widget.length,
       filledLength: filledLength,
       activeIndex: activeIndex,
       status: widget.status,
       isComplete: isComplete,
       isReadOnly: _isReadOnly,
-      obscureValue: widget.obscureValue,
       errorAnimationValue: _errorController.value,
       successAnimationValue: _successController.value,
     );
   }
 
   PurePinFieldSlotState _buildSlotState(PurePinFieldState fieldState, int index, String? character) {
+    final isFilled = index < fieldState.filledLength;
     final isActive = fieldState.activeIndex == index;
     final states = <WidgetState>{...fieldState.states}..remove(WidgetState.focused);
 
@@ -691,20 +783,27 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
       states: states,
       index: index,
       character: character,
-      isFilled: character != null,
+      isFilled: isFilled,
       isActive: isActive,
       status: fieldState.status,
-      obscureValue: fieldState.obscureValue,
     );
   }
 
-  Widget _buildVisualField(
-    BuildContext context,
-    PurePinFieldState fieldState,
-    Widget editableText,
-    DefaultSelectionStyle selectionStyle,
-  ) {
-    final characters = fieldState.value.characters.toList(growable: false);
+  bool _hovered = false;
+  bool _pressed = false;
+
+  Widget _buildVisualField(BuildContext context, Widget? child) {
+    final states = <WidgetState>{
+      if (!widget.enabled) WidgetState.disabled,
+      if (_effectiveFocusNode.hasFocus) WidgetState.focused,
+      if (widget.enabled && _hovered) WidgetState.hovered,
+      if (widget.enabled && _pressed) WidgetState.pressed,
+      if (_showTransientError) WidgetState.error,
+    };
+    final value = _normalize(_effectiveController.text);
+    final fieldState = _buildFieldState(states, value);
+    // Only a one-time code hands its characters to the slots.
+    final characters = widget._isSecret ? const <String>[] : value.characters.toList(growable: false);
     final slots = List<Widget>.generate(widget.length, (index) {
       final slotState = _buildSlotState(fieldState, index, index < characters.length ? characters[index] : null);
 
@@ -714,44 +813,41 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
       );
     });
 
-    final visual = ExcludeSemantics(
-      child: selectionStyle.wrap(
-        context,
-        PureStateScopeBuilder(
+    return ExcludeSemantics(
+      child: PureStateScope(
+        value: PureTextFieldState(
+          states: states,
+          text: widget._isSecret ? '•' * fieldState.filledLength : value,
+          hasText: fieldState.filledLength > 0,
+          isReadOnly: _isReadOnly,
+        ),
+        child: PureStateScopeBuilder(
           value: fieldState,
           builder: (context, state, child) => widget.builder(context, state, slots),
         ),
       ),
     );
+  }
 
+  Widget _buildEditor(BuildContext context, PureTextFieldState state, Widget editableText) {
     final accessibleEditor = widget.enabled && _isReadOnly
         ? MergeSemantics(
             child: Semantics(onTap: _handleTap, child: editableText),
           )
         : editableText;
 
-    return TextFieldTapRegion(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTap: widget.enabled ? _handleTap : null,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            visual,
-            // The invisible editor must still paint the context-menu anchor.
-            // Opacity(0) skips painting, leaving Paste impossible to tap.
-            Positioned.fill(child: _NonHitTestableEditor(child: accessibleEditor)),
-          ],
-        ),
-      ),
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      onTap: widget.enabled ? _handleTap : null,
+      // Keep painting the menu anchor while the field handles taps.
+      child: _NonHitTestableEditor(child: accessibleEditor),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final selectionStyle = DefaultSelectionStyle.of(context);
-    return DefaultSelectionStyle.merge(
+    final editor = DefaultSelectionStyle.merge(
       selectionColor: const Color(0x00000000),
       child: PureTextField(
         controller: _effectiveController,
@@ -762,7 +858,9 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
         autofocus: widget.autofocus,
         keyboardType: _keyboardType,
         textInputAction: widget.textInputAction ?? TextInputAction.done,
-        autofillHints: widget.autofillHints,
+        autofillHints: _autofillHints,
+        obscureText: widget._isSecret,
+        enableIMEPersonalizedLearning: !widget._isSecret,
         contextMenuBuilder: widget.contextMenuBuilder,
         // The slot UI is not part of the editor, so there is nothing to magnify.
         magnifierConfiguration: TextMagnifierConfiguration.disabled,
@@ -780,8 +878,29 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
         semanticLabel: widget.semanticLabel,
         semanticHint: widget.semanticHint,
         excludeSemantics: widget.excludeSemantics,
-        builder: (context, state, editableText) =>
-            _buildVisualField(context, _buildFieldState(state.states), editableText, selectionStyle),
+        onHoverChange: (value) => setState(() => _hovered = value),
+        onPressChange: (value) {
+          // A press can be released after the editor has unmounted.
+          if (mounted) {
+            setState(() => _pressed = value);
+          }
+        },
+        builder: _buildEditor,
+      ),
+    );
+
+    // Keep the editor and its plaintext scope out of both visual builders'
+    // ancestor chains. The slots determine the size of the input surface.
+    return TextFieldTapRegion(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          ListenableBuilder(
+            listenable: Listenable.merge([_effectiveController, _effectiveFocusNode]),
+            builder: _buildVisualField,
+          ),
+          Positioned.fill(child: editor),
+        ],
       ),
     );
   }

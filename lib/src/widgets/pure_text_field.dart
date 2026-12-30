@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart' show TextMagnifier;
 import '../state/pure_state.dart';
 import '../state/state_mixins.dart';
 import '../state/state_scope.dart';
+import '../utils/redacted_text_controller.dart';
 
 /// Builds a text-field surface around the supplied [editableText] widget.
 typedef PureTextFieldBuilder = Widget Function(BuildContext context, PureTextFieldState value, Widget editableText);
@@ -211,6 +212,13 @@ class PureTextField extends StatefulWidget {
   final String obscuringCharacter;
 
   /// Whether to obscure text (for example, passwords).
+  ///
+  /// Masks every character, including the most recent one, in the rendered
+  /// text and the accessible value. The [builder] still
+  /// receives the plaintext in [PureTextFieldState.text]. A controller owned by
+  /// the field omits its text from debug output, but a plain
+  /// [TextEditingController] supplied as [controller] prints its text in
+  /// [toString] and in widget dumps.
   final bool obscureText;
 
   /// Whether to enable autocorrect.
@@ -429,7 +437,7 @@ class _PureTextFieldState extends State<PureTextField>
   final _fieldContentKey = GlobalKey();
 
   @override
-  final GlobalKey<EditableTextState> editableTextKey = GlobalKey<EditableTextState>();
+  GlobalKey<EditableTextState> editableTextKey = GlobalKey<EditableTextState>();
 
   @override
   FocusNode? get widgetProvidedNode => widget.focusNode;
@@ -464,9 +472,9 @@ class _PureTextFieldState extends State<PureTextField>
     }
   }
 
-  void _createLocalController([TextEditingValue? value]) {
+  void _createLocalController([TextEditingValue value = TextEditingValue.empty]) {
     assert(_controller == null, 'local controller already created');
-    _controller = value == null ? RestorableTextEditingController() : RestorableTextEditingController.fromValue(value);
+    _controller = RestorableRedactedTextEditingController(value);
     if (!restorePending) {
       registerForRestoration(_controller!, 'controller');
     }
@@ -671,6 +679,20 @@ class _PureTextFieldState extends State<PureTextField>
   void didUpdateWidget(PureTextField oldWidget) {
     super.didUpdateWidget(oldWidget);
 
+    // Android applies password flags and learning preferences only on
+    // TextInput.setClient. A live EditableText sends just updateConfig.
+    if (oldWidget.obscureText != widget.obscureText) {
+      editableTextKey = GlobalKey<EditableTextState>();
+      final node = effectiveFocusNode;
+      if (node.hasPrimaryFocus && widget.enabled && !widget.readOnly) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && identical(node, effectiveFocusNode) && node.hasPrimaryFocus) {
+            _editableText?.requestKeyboard();
+          }
+        });
+      }
+    }
+
     _releasePressIfPointerGesturesDisabled();
     if (!_handlesPointerGestures && _allowsPointerGestures(oldWidget)) {
       // A pointer-up still follows the hit path from its pointer-down, even
@@ -846,7 +868,8 @@ class _PureTextFieldState extends State<PureTextField>
       builder: (context) {
         final TextStyle textStyle = widget.style ?? DefaultTextStyle.of(context).style;
 
-        return EditableText(
+        final createEditor = widget.obscureText ? _PasswordEditable.new : EditableText.new;
+        return createEditor(
           key: editableTextKey,
           controller: controller,
           focusNode: focusNode,
@@ -1014,6 +1037,85 @@ class _PureTextFieldState extends State<PureTextField>
       ),
     );
   }
+}
+
+// Flutter can reveal a character even with a hidden cursor when an edit
+// is rejected by a formatter. Keep the SDK's resolved style and selection
+// offsets, but only pass mask characters to the renderer.
+class _PasswordEditable extends EditableText {
+  _PasswordEditable({
+    required super.controller,
+    required super.focusNode,
+    required super.style,
+    required super.cursorColor,
+    required super.backgroundCursorColor,
+    super.key,
+    super.readOnly,
+    super.obscuringCharacter,
+    super.obscureText,
+    super.autocorrect,
+    super.smartDashesType,
+    super.smartQuotesType,
+    super.enableSuggestions,
+    super.strutStyle,
+    super.textAlign,
+    super.textDirection,
+    super.maxLines,
+    super.minLines,
+    super.expands,
+    super.autofocus,
+    super.showCursor,
+    super.showSelectionHandles,
+    super.selectionColor,
+    super.selectionControls,
+    super.keyboardType,
+    super.textInputAction,
+    super.textCapitalization,
+    super.onChanged,
+    super.onEditingComplete,
+    super.onSubmitted,
+    super.onAppPrivateCommand,
+    super.onSelectionChanged,
+    super.onSelectionHandleTapped,
+    super.groupId,
+    super.onTapOutside,
+    super.onTapUpOutside,
+    super.inputFormatters,
+    super.rendererIgnoresPointer,
+    super.cursorWidth,
+    super.cursorHeight,
+    super.cursorRadius,
+    super.cursorOpacityAnimates,
+    super.cursorOffset,
+    super.paintCursorAboveText,
+    super.selectionHeightStyle,
+    super.selectionWidthStyle,
+    super.scrollPadding,
+    super.keyboardAppearance,
+    super.dragStartBehavior,
+    super.enableInteractiveSelection,
+    super.scrollController,
+    super.scrollPhysics,
+    super.autofillClient,
+    super.clipBehavior,
+    super.restorationId,
+    super.stylusHandwritingEnabled,
+    super.enableIMEPersonalizedLearning,
+    super.contentInsertionConfiguration,
+    super.contextMenuBuilder,
+    super.spellCheckConfiguration,
+    super.magnifierConfiguration,
+    super.undoController,
+  });
+
+  @override
+  EditableTextState createState() => _PasswordEditableState();
+}
+
+class _PasswordEditableState extends EditableTextState {
+  @override
+  TextSpan buildTextSpan() =>
+      TextSpan(style: super.buildTextSpan().style, text: widget.obscuringCharacter * widget.controller.text.length);
 }
 
 class _PureSelectionGestureDetectorBuilder extends TextSelectionGestureDetectorBuilder {
