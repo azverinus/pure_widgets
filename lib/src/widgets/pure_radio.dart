@@ -160,6 +160,7 @@ class _PureRadioState<T> extends State<PureRadio<T>> with FocusNodeMixin<PureRad
   bool _reportScheduled = false;
   ToggleableStateMixin<StatefulWidget>? _rawState;
   Key? _radioKey;
+  bool? _couldRequestFocus;
   final _contentKey = GlobalKey();
 
   @protected
@@ -236,11 +237,20 @@ class _PureRadioState<T> extends State<PureRadio<T>> with FocusNodeMixin<PureRad
     final effectiveCursor =
         widget.mouseCursor ?? (effectiveEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic);
 
-    if (!effectiveEnabled && _rawState?.downPosition != null) {
+    final canRequestFocus = effectiveEnabled || MediaQuery.maybeNavigationModeOf(context) == NavigationMode.directional;
+    final focusabilityChanged = _couldRequestFocus != null && _couldRequestFocus != canRequestFocus;
+    _couldRequestFocus = canRequestFocus;
+
+    if (focusabilityChanged || (!effectiveEnabled && _rawState?.downPosition != null)) {
+      // RawRadio's Focus caches focusability for its semantics until the next
+      // frame. A new one reads the current value at once.
+      //
       // Updating a pressed RawRadio in place removes its tap recognizer
       // during build. Its synchronous tap cancellation tries to rebuild an
-      // ancestor of that recognizer. Retire the pressed RawRadio instead,
-      // preserving the caller's content and its state scope.
+      // ancestor of that recognizer.
+      //
+      // Retire the RawRadio in both cases, preserving the caller's content
+      // and its state scope.
       _radioKey = UniqueKey();
       _rawState = null;
     }

@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show PointerEnterEvent, PointerExitEvent;
 import 'package:flutter/widgets.dart';
 
+import 'focus_handoff.dart';
 import 'state_mixins.dart';
 
 /// A focus boundary with optional hover detection, mouse cursor, actions and
@@ -164,6 +166,23 @@ class _PureFocusableDetectorState extends State<PureFocusableDetector> with Focu
     widget.onHoverChange?.call(false);
   }
 
+  // Focus caches focusability until its listener runs. Read the attached
+  // node below Focus so actions and enabled state change in the same frame.
+  Widget _buildChild(BuildContext context) {
+    final node = Focus.of(context, scopeOk: true);
+    finishFocusHandoff(node);
+    if (!widget.includeSemantics) {
+      return widget.child;
+    }
+    final focusable = node.canRequestFocus;
+    return Semantics(
+      focusable: focusable,
+      focused: focusable ? node.hasPrimaryFocus : null,
+      onFocus: focusable && defaultTargetPlatform != TargetPlatform.iOS ? node.requestFocus : null,
+      child: widget.child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // Check navigation mode to determine focus behavior.
@@ -183,8 +202,8 @@ class _PureFocusableDetectorState extends State<PureFocusableDetector> with Focu
       skipTraversal: widget.skipTraversal,
       descendantsAreFocusable: widget.descendantsAreFocusable,
       descendantsAreTraversable: widget.descendantsAreTraversable,
-      includeSemantics: widget.includeSemantics,
-      child: widget.child,
+      includeSemantics: false,
+      child: Builder(builder: _buildChild),
     );
 
     // The tree keeps the same shape when `enabled` or `mouseCursor` change, so

@@ -74,6 +74,33 @@ void main() {
     });
 
     group('Focus node swapping', () {
+      testWidgets('an explicit request to the previous sibling wins without a detector', (tester) async {
+        final sibling = FocusNode();
+        final original = FocusNode();
+        final replacement = FocusNode();
+        addTearDown(sibling.dispose);
+        addTearDown(original.dispose);
+        addTearDown(replacement.dispose);
+        Widget app(FocusNode node) => MaterialApp(
+          home: Column(
+            children: [
+              Focus(focusNode: sibling, child: const SizedBox()),
+              TestWidgetWithFocusMixin(focusNode: node),
+            ],
+          ),
+        );
+        await tester.pumpWidget(app(original));
+        sibling.requestFocus();
+        await tester.pump();
+        original.requestFocus();
+        await tester.pump();
+        expect(original.hasPrimaryFocus, isTrue);
+        WidgetsBinding.instance.addPostFrameCallback((_) => sibling.requestFocus());
+        await tester.pumpWidget(app(replacement));
+        await tester.pump();
+        expect(sibling.hasPrimaryFocus, isTrue);
+      });
+
       testWidgets('swaps from internal to external focus node', (tester) async {
         final externalNode = FocusNode(debugLabel: 'External');
 

@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import 'focus_handoff.dart';
+
 /// Widget states management mixin.
 ///
 /// Purpose:
@@ -247,7 +249,7 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
 /// Responsibilities:
 /// - Provide an internal FocusNode when the widget doesn't supply one
 /// - Swap safely between external and internal nodes at runtime
-/// - Preserve focus across swaps (post-frame handoff)
+/// - Transfer only primary focus across swaps; leave focused descendants alone
 /// - Expose the single source of truth: [effectiveFocusNode]
 ///
 /// Host requirements:
@@ -340,40 +342,28 @@ mixin FocusNodeMixin<T extends StatefulWidget> on State<T> {
     }
 
     final oldEffective = _effectiveFocusNode!;
-    final bool hadFocus = oldEffective.hasFocus;
+    cancelFocusHandoff(oldEffective, owner: this);
 
     // Detach BEFORE we might dispose the old node
     oldEffective.removeListener(_notifyFocusChanged);
 
-    // Transition handling
-    if (_lastExternalNode == null && newExternal != null) {
-      // internal -> external
-      _internalFocusNode?.dispose();
-      _internalFocusNode = null;
-    } else if (_lastExternalNode != null && newExternal == null) {
-      // external -> internal
-      _internalFocusNode = FocusNode(debugLabel: focusNodeDebugLabel);
-    }
+    final newEffective = newExternal ?? FocusNode(debugLabel: focusNodeDebugLabel);
+    beginFocusHandoff(oldEffective, newEffective, owner: this);
+    _internalFocusNode?.dispose();
+    _internalFocusNode = newExternal == null ? newEffective : null;
     _lastExternalNode = newExternal;
-
-    // AFTER: recompute from the updated fields using a different initializer
-    final newEffective = _lastExternalNode ?? _internalFocusNode!;
     _effectiveFocusNode = newEffective;
-
-    // Reattach listener to the current effective node
     newEffective.addListener(_notifyFocusChanged);
 
-    // Preserve focus across the swap, then report what the new node really
-    // has. The old node's listener is gone, so when the new node cannot take
+    // The old node's listener is gone, so when the new node cannot take
     // focus nothing else would report the loss. The identical() guard skips
     // a stale callback when a second swap happened in the same frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !identical(_effectiveFocusNode, newEffective)) {
         return;
       }
-      if (hadFocus) {
-        newEffective.requestFocus();
-      }
+      // Hosts without a PureFocusableDetector finish here instead.
+      finishFocusHandoff(newEffective);
       FocusManager.instance.applyFocusChangesIfNeeded();
       if (mounted) {
         _notifyFocusChanged();
@@ -384,6 +374,7 @@ mixin FocusNodeMixin<T extends StatefulWidget> on State<T> {
   @override
   @mustCallSuper
   void dispose() {
+    cancelFocusHandoff(effectiveFocusNode, owner: this);
     _effectiveFocusNode?.removeListener(_notifyFocusChanged);
     _internalFocusNode?.dispose();
     _internalFocusNode = null;
