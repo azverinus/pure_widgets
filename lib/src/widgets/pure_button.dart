@@ -44,9 +44,11 @@ class PureButtonState extends PureState {
 /// buttons do) but fires the [onLongPress] fallback once per key press. The
 /// fallback is keyboard-only: assistive technologies get the long-press
 /// semantics action, as with Material buttons. The same holds for Select and
-/// Game Button A, which `WidgetsApp` binds to activation.
+/// Game Button A on platforms where `WidgetsApp` binds them to activation.
 ///
-/// One of [child] or [builder] is required.
+/// Supply [child], [builder], or both. The builder receives the original
+/// child, or `null` if omitted. Use one button for a single action; place
+/// independent actions beside it, not inside it.
 ///
 /// See also:
 /// - [GestureDetector], for direct gesture handling without button semantics.
@@ -62,9 +64,9 @@ class PureButton extends StatefulWidget {
     this.enableFeedback = true,
     this.focusNode,
     this.autofocus = false,
-    this.onFocusChange,
-    this.onHoverChange,
-    this.onPressChange,
+    this.onFocusChanged,
+    this.onHoverChanged,
+    this.onPressChanged,
     this.builder,
     this.focusOnPress = false,
     this.tooltip,
@@ -83,16 +85,16 @@ class PureButton extends StatefulWidget {
   final VoidCallback? onLongPress;
 
   /// Called when focus changes.
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
 
   /// Called when hover changes.
-  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onHoverChanged;
 
   /// Called when the pressed state changes.
   ///
   /// When the button stops being interactive while pressed, the pressed state
   /// clears at once and `false` is reported after the frame.
-  final ValueChanged<bool>? onPressChange;
+  final ValueChanged<bool>? onPressChanged;
 
   /// Builds the button using the current [PureButtonState].
   final ValueWidgetBuilder<PureButtonState>? builder;
@@ -124,10 +126,9 @@ class PureButton extends StatefulWidget {
 
   /// Semantic label for the button.
   ///
-  /// When non-null, replaces all descendant semantics: the text of [child],
-  /// and also any control nested in it, which assistive technologies then
-  /// cannot reach. Leave it null on a button that contains another control
-  /// (a chip with a remove button) and label the content instead.
+  /// When non-null, replaces all descendant semantics, including the text of
+  /// [child] and the actions of any nested control. Place an independent
+  /// action, such as a chip's remove button, beside this button.
   final String? semanticLabel;
 
   /// Additional context announced with the button's accessible name.
@@ -196,12 +197,12 @@ class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButt
       return;
     }
 
-    updatePressState(true, widget.onPressChange);
+    updatePressState(true, widget.onPressChanged);
 
     _cleanupKeyboardTimer();
     _keyboardPressTimer = Timer(const Duration(milliseconds: 100), () {
       if (mounted) {
-        updatePressState(false, widget.onPressChange);
+        updatePressState(false, widget.onPressChanged);
       }
       _keyboardPressTimer = null;
     });
@@ -236,11 +237,11 @@ class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButt
     }
     // A keyboard flash still running would clear this press under the finger.
     _cleanupKeyboardTimer();
-    updatePressState(true, widget.onPressChange);
+    updatePressState(true, widget.onPressChanged);
   }
 
   void _onPressEnd() {
-    updatePressState(false, widget.onPressChange);
+    updatePressState(false, widget.onPressChanged);
   }
 
   void _onTapCancel() {
@@ -268,7 +269,7 @@ class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButt
     _tapCancelPending = false;
     _longPressActive = true;
     _cleanupKeyboardTimer();
-    updatePressState(true, widget.onPressChange);
+    updatePressState(true, widget.onPressChanged);
   }
 
   void _onLongPressEnd() {
@@ -314,7 +315,7 @@ class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButt
       if (!_isInteractive) {
         _cleanupKeyboardTimer();
         _longPressActive = false;
-        releasePressWhenDisabled(disabled: () => !_isInteractive, onPressChange: widget.onPressChange);
+        releasePressWhenDisabled(disabled: () => !_isInteractive, onPressChanged: widget.onPressChanged);
       }
     }
   }
@@ -349,11 +350,11 @@ class _PureButtonState extends State<PureButton> with WidgetStatesMixin<PureButt
     final focusable = PureFocusableDetector(
       enabled: _isInteractive,
       autofocus: widget.autofocus,
-      onFocusChange: (focused) {
-        updateFocusState(focused, widget.onFocusChange);
+      onFocusChanged: (focused) {
+        updateFocusState(focused, widget.onFocusChanged);
       },
-      onHoverChange: (hovered) {
-        updateHoverState(hovered, widget.onHoverChange);
+      onHoverChanged: (hovered) {
+        updateHoverState(hovered, widget.onHoverChanged);
       },
       focusNode: effectiveFocusNode,
       mouseCursor: _isInteractive ? widget.mouseCursor : SystemMouseCursors.basic,

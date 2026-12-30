@@ -16,6 +16,52 @@ void main() {
   );
 
   group('PureButton Semantics', () {
+    testWidgets('a styled card keeps its child and releases before its single action', (tester) async {
+      const card = Column(mainAxisSize: MainAxisSize.min, children: [Text('Invoice'), Text('April')]);
+      final events = <String>[];
+      await tester.pumpWidget(
+        buildTestApp(
+          PureButton(
+            onPressChanged: (pressed) => events.add('pressed: $pressed'),
+            onPressed: () => events.add('open'),
+            builder: (context, state, child) {
+              expect(child, same(card));
+              return Opacity(opacity: state.isPressed ? 0.5 : 1, child: child);
+            },
+            child: card,
+          ),
+        ),
+      );
+      expect(find.byWidget(card), findsOneWidget);
+      final root = tester.getSemantics(find.byType(Scaffold));
+      final actions = collectSemanticsNodes(root, (node) => node.getSemanticsData().hasAction(SemanticsAction.tap));
+      expect(actions.single.getSemanticsData().flagsCollection.isButton, isTrue);
+      await tester.tap(find.text('April'));
+      await tester.pump();
+      expect(events, ['pressed: true', 'pressed: false', 'open']);
+    });
+
+    testWidgets('a builder-only icon exposes its label and action without a placeholder child', (tester) async {
+      var calls = 0;
+      await tester.pumpWidget(
+        buildTestApp(
+          PureButton(
+            semanticLabel: 'Save invoice',
+            onPressed: () => calls++,
+            builder: (context, state, child) {
+              expect(child, isNull);
+              return const Icon(Icons.save);
+            },
+          ),
+        ),
+      );
+      final button = find.semantics.byLabel('Save invoice');
+      expect(button.evaluate().single, isSemantics(isButton: true, hasTapAction: true));
+      tester.semantics.tap(button);
+      await tester.pump();
+      expect(calls, 1);
+    });
+
     testWidgets('parity with MaterialButton (enabled)', (tester) async {
       final handle = tester.ensureSemantics();
       await expectSemanticsParity(

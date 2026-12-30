@@ -6,10 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_widgets/src/state/state_mixins.dart';
 
 class TestWidgetWithFocusMixin extends StatefulWidget {
-  const TestWidgetWithFocusMixin({super.key, this.focusNode, this.onFocusChange, this.debugLabel});
+  const TestWidgetWithFocusMixin({super.key, this.focusNode, this.onFocusChanged, this.debugLabel});
 
   final FocusNode? focusNode;
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
   final String? debugLabel;
 
   @override
@@ -22,7 +22,7 @@ class _TestWidgetWithFocusMixinState extends State<TestWidgetWithFocusMixin>
   FocusNode? get widgetProvidedNode => widget.focusNode;
 
   @override
-  ValueChanged<bool>? get onFocusChange => widget.onFocusChange;
+  ValueChanged<bool>? get onFocusChanged => widget.onFocusChanged;
 
   @override
   String get focusNodeDebugLabel => widget.debugLabel ?? 'TestWidget (internal)';
@@ -193,14 +193,14 @@ void main() {
     });
 
     group('Focus callbacks', () {
-      testWidgets('calls onFocusChange when focus state changes', (tester) async {
+      testWidgets('calls onFocusChanged when focus state changes', (tester) async {
         bool? lastFocusState;
         int callbackCount = 0;
 
         await tester.pumpWidget(
           MaterialApp(
             home: TestWidgetWithFocusMixin(
-              onFocusChange: (focused) {
+              onFocusChanged: (focused) {
                 lastFocusState = focused;
                 callbackCount++;
               },
@@ -233,7 +233,7 @@ void main() {
           MaterialApp(
             home: TestWidgetWithFocusMixin(
               focusNode: externalNode,
-              onFocusChange: (focused) => lastFocusState = focused,
+              onFocusChanged: (focused) => lastFocusState = focused,
             ),
           ),
         );
@@ -255,7 +255,7 @@ void main() {
     });
 
     group('Focus callback deduplication', () {
-      testWidgets('does not repeat onFocusChange for notifications without a focus change', (tester) async {
+      testWidgets('does not repeat onFocusChanged for notifications without a focus change', (tester) async {
         final log = <bool>[];
         final first = FocusNode(debugLabel: 'first');
         final second = FocusNode(debugLabel: 'second');
@@ -264,7 +264,7 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            home: _DescendantsHost(onFocusChange: log.add, first: first, second: second),
+            home: _DescendantsHost(onFocusChanged: log.add, first: first, second: second),
           ),
         );
 
@@ -336,9 +336,9 @@ void main() {
 }
 
 class _DescendantsHost extends StatefulWidget {
-  const _DescendantsHost({required this.onFocusChange, required this.first, required this.second});
+  const _DescendantsHost({required this.onFocusChanged, required this.first, required this.second});
 
-  final ValueChanged<bool> onFocusChange;
+  final ValueChanged<bool> onFocusChanged;
   final FocusNode first;
   final FocusNode second;
 
@@ -351,7 +351,7 @@ class _DescendantsHostState extends State<_DescendantsHost> with FocusNodeMixin<
   FocusNode? get widgetProvidedNode => null;
 
   @override
-  ValueChanged<bool>? get onFocusChange => widget.onFocusChange;
+  ValueChanged<bool>? get onFocusChanged => widget.onFocusChanged;
 
   @override
   Widget build(BuildContext context) => Focus(

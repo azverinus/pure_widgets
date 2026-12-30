@@ -114,7 +114,7 @@ void main() {
                 dragBehavior: changed && property == 'behavior'
                     ? PureSliderDragBehavior.relative
                     : PureSliderDragBehavior.absolute,
-                onDragChange: (dragging) => events.add((changed, dragging)),
+                onDragChanged: (dragging) => events.add((changed, dragging)),
                 onChangeStart: (values) => events.add(['start', values]),
                 onChanged: (values) => events.add(['change', values]),
                 onChangeEnd: (values) {
@@ -173,7 +173,7 @@ void main() {
               onChanged: (next) => log.add(('change', next)),
               onChangeStart: (next) => log.add(('start', next)),
               onChangeEnd: (next) => log.add(('end', next)),
-              onDragChange: log.add,
+              onDragChanged: log.add,
               child: const SizedBox(width: 200, height: 48),
             );
           },
@@ -206,7 +206,7 @@ void main() {
             return PureSlider(
               values: const [20],
               onChanged: events.add,
-              onDragChange: events.add,
+              onDragChanged: events.add,
               onChangeEnd: (values) {
                 events.add(['end', values]);
                 setState(() {});
@@ -256,7 +256,7 @@ void main() {
                 values: const [20, 80],
                 focusNodes: [node, null],
                 onChanged: changes.add,
-                onFocusChange: focusChanges.add,
+                onFocusChanged: focusChanges.add,
                 child: const SizedBox(width: 200, height: 48),
               );
             },
@@ -314,7 +314,7 @@ void main() {
                 values: const [20, 80],
                 focusNodes: [node, null],
                 onChanged: (_) {},
-                onFocusChange: focusChanges.add,
+                onFocusChanged: focusChanges.add,
                 child: const SizedBox(width: 200, height: 48),
               );
             },
@@ -362,7 +362,7 @@ void main() {
                   values: const [20, 80],
                   focusNodes: [node, null],
                   onChanged: changes.add,
-                  onFocusChange: focusChanges.add,
+                  onFocusChanged: focusChanges.add,
                   child: const SizedBox(width: 200, height: 48),
                 );
               },
@@ -659,7 +659,7 @@ void main() {
                     onChanged: changes.add,
                     onChangeStart: starts.add,
                     onChangeEnd: ends.add,
-                    onDragChange: dragging.add,
+                    onDragChanged: dragging.add,
                     builder: (context, snapshot, _) {
                       state = snapshot;
                       return SizedBox(
@@ -833,7 +833,7 @@ void main() {
               values: const [20, 80],
               focusNodes: nodes,
               onChanged: changes.add,
-              onFocusChange: focusChanges.add,
+              onFocusChanged: focusChanges.add,
               builder: (context, snapshot, _) {
                 state = snapshot;
                 return const SizedBox(width: 200, height: 48);
@@ -882,7 +882,7 @@ void main() {
                 enabled: enabled,
                 onChanged: attached ? changes.add : null,
                 onChangeStart: (_) {},
-                onDragChange: enabled && attached ? dragging.add : null,
+                onDragChanged: enabled && attached ? dragging.add : null,
                 onChangeEnd: enabled && attached
                     ? (next) {
                         ends.add(next);

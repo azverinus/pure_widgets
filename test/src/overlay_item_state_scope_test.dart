@@ -39,6 +39,7 @@ void main() {
       await tester.pumpMaterialWidget(
         PureMenu<String>(
           controller: controller,
+          onSelected: (_) {},
           builder: (context, state, child) => const Text('trigger'),
           overlayBuilder: (context, info) => Column(
             mainAxisSize: MainAxisSize.min,

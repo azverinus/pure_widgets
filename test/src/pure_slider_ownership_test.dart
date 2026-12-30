@@ -13,7 +13,7 @@ void main() {
           child: PureSlider(
             values: const [50],
             onChanged: (_) {},
-            onDragChange: edges.add,
+            onDragChanged: edges.add,
             onChangeEnd: (v) => ends.add(v.single),
             child: const SizedBox(width: 200, height: 48),
           ),
@@ -89,7 +89,7 @@ void main() {
               child: PureSlider(
                 values: const [20],
                 onChanged: (_) {},
-                onDragChange: events.add,
+                onDragChanged: events.add,
                 onChangeEnd: (values) => setState(() => events.add(values.single)),
                 child: const SizedBox(width: 200, height: 48),
               ),

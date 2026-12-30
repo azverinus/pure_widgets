@@ -91,9 +91,9 @@ class PureDisclosure extends StatefulWidget {
     this.enableFeedback = true,
     this.focusNode,
     this.autofocus = false,
-    this.onFocusChange,
-    this.onHoverChange,
-    this.onPressChange,
+    this.onFocusChanged,
+    this.onHoverChanged,
+    this.onPressChanged,
     this.semanticLabel,
     this.semanticHint,
     this.excludeSemantics = false,
@@ -153,13 +153,13 @@ class PureDisclosure extends StatefulWidget {
   final bool autofocus;
 
   /// Called when trigger focus changes.
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
 
   /// Called when trigger hover changes.
-  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onHoverChanged;
 
   /// Called when trigger press state changes.
-  final ValueChanged<bool>? onPressChange;
+  final ValueChanged<bool>? onPressChanged;
 
   /// Accessible name that replaces trigger-descendant semantics when non-empty.
   final String? semanticLabel;
@@ -288,7 +288,7 @@ class _PureDisclosureState extends State<PureDisclosure>
 
     if (!_isInteractive) {
       _cleanupKeyboardPress();
-      releasePressWhenDisabled(disabled: () => !_isInteractive, onPressChange: widget.onPressChange);
+      releasePressWhenDisabled(disabled: () => !_isInteractive, onPressChanged: widget.onPressChanged);
     }
 
     if (oldExpanded != _isExpanded) {
@@ -374,14 +374,14 @@ class _PureDisclosureState extends State<PureDisclosure>
     _cleanupKeyboardPress();
     _keyboardPressTimer = Timer(const Duration(milliseconds: 100), () {
       _keyboardPressTimer = null;
-      updatePressState(false, widget.onPressChange);
+      updatePressState(false, widget.onPressChanged);
     });
-    updatePressState(true, widget.onPressChange);
+    updatePressState(true, widget.onPressChanged);
   }
 
   void _startPointerPress(TapDownDetails _) {
     _cleanupKeyboardPress();
-    updatePressState(true, widget.onPressChange);
+    updatePressState(true, widget.onPressChanged);
   }
 
   void _applyExpansion() {
@@ -433,7 +433,7 @@ class _PureDisclosureState extends State<PureDisclosure>
     super.deactivate();
     _cleanupKeyboardPress();
     // The state mixin defers the release callback until after the tree unlocks.
-    updatePressState(false, widget.onPressChange);
+    updatePressState(false, widget.onPressChanged);
   }
 
   @override
@@ -457,9 +457,9 @@ class _PureDisclosureState extends State<PureDisclosure>
           final hasReplacementLabel = semanticLabel?.trim().isNotEmpty ?? false;
           final triggerContent = GestureDetector(
             onTapDown: _isInteractive ? _startPointerPress : null,
-            onTapUp: _isInteractive ? (_) => updatePressState(false, widget.onPressChange) : null,
+            onTapUp: _isInteractive ? (_) => updatePressState(false, widget.onPressChanged) : null,
             onTap: _isInteractive ? _handleTap : null,
-            onTapCancel: _isInteractive ? () => updatePressState(false, widget.onPressChange) : null,
+            onTapCancel: _isInteractive ? () => updatePressState(false, widget.onPressChanged) : null,
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
             // Only replace the trigger content's semantics, not the focus
@@ -471,8 +471,8 @@ class _PureDisclosureState extends State<PureDisclosure>
             key: _webTriggerSubtreeKey,
             enabled: _isInteractive,
             autofocus: widget.autofocus,
-            onFocusChange: (focused) => updateFocusState(focused, widget.onFocusChange),
-            onHoverChange: (hovered) => updateHoverState(hovered, widget.onHoverChange),
+            onFocusChanged: (focused) => updateFocusState(focused, widget.onFocusChanged),
+            onHoverChanged: (hovered) => updateHoverState(hovered, widget.onHoverChanged),
             focusNode: effectiveFocusNode,
             mouseCursor: _isInteractive ? widget.mouseCursor : SystemMouseCursors.basic,
             shortcuts: PureIntentActions.button.shortcuts,

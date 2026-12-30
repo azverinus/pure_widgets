@@ -93,7 +93,7 @@ void main() {
                       value: false,
                       enabled: enabled,
                       onChanged: valueChanges.add,
-                      onPressChange: (value) => setState(() => pressChanges.add(value)),
+                      onPressChanged: (value) => setState(() => pressChanges.add(value)),
                       builder: (context, state, child) {
                         last = state;
                         return const SizedBox(height: 40);
@@ -210,7 +210,7 @@ void main() {
           value: false,
           enabled: enabled,
           onChanged: (_) {},
-          onHoverChange: hoverChanges.add,
+          onHoverChanged: hoverChanges.add,
           builder: (context, state, child) {
             last = state;
             return const SizedBox(width: 60, height: 40);
@@ -1614,7 +1614,7 @@ void main() {
                       key: ValueKey(value),
                       value: value,
                       focusNode: nodes[value],
-                      onFocusChange: (focused) {
+                      onFocusChanged: (focused) {
                         focusChanges.add('$value:$focused');
                       },
                       child: Text(value.toUpperCase()),
@@ -2028,9 +2028,9 @@ void main() {
             key: optionKey,
             value: 'b',
             focusNode: optionFocus,
-            onFocusChange: focusChanges.add,
-            onHoverChange: hoverChanges.add,
-            onPressChange: pressChanges.add,
+            onFocusChanged: focusChanges.add,
+            onHoverChanged: hoverChanges.add,
+            onPressChanged: pressChanges.add,
             builder: (context, state, child) {
               latestState = state;
               return const SizedBox(width: 80, height: 40);
@@ -2077,13 +2077,13 @@ void main() {
                 value: 'a',
                 enabled: optionEnabled,
                 focusNode: optionFocus,
-                onHoverChange: (value) {
+                onHoverChanged: (value) {
                   if (!value) cleanupOrder.add('hover');
                 },
-                onPressChange: (value) {
+                onPressChanged: (value) {
                   if (!value) cleanupOrder.add('press');
                 },
-                onFocusChange: (value) {
+                onFocusChanged: (value) {
                   if (!value) cleanupOrder.add('focus');
                 },
                 child: const SizedBox(width: 80, height: 40),
@@ -2129,7 +2129,7 @@ void main() {
                 key: optionKey,
                 value: 'a',
                 enabled: optionEnabled,
-                onHoverChange: (value) {
+                onHoverChanged: (value) {
                   hoverChanges.add(value);
                   if (!value) rebuild(() {});
                 },
@@ -2202,7 +2202,7 @@ void main() {
                 key: optionKey,
                 value: 'a',
                 enabled: optionEnabled,
-                onPressChange: (value) {
+                onPressChanged: (value) {
                   pressChanges.add(value);
                   if (!value) rebuild(() {});
                 },
@@ -2270,7 +2270,7 @@ void main() {
                     value: 'b',
                     enabled: optionEnabled,
                     focusNode: optionFocus,
-                    onFocusChange: (value) {
+                    onFocusChanged: (value) {
                       focusChanges.add(value);
                       if (!value) rebuild(() {});
                     },

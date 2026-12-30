@@ -82,9 +82,9 @@ class PureCheckbox extends StatefulWidget {
     this.enableFeedback = true,
     this.focusNode,
     this.autofocus = false,
-    this.onFocusChange,
-    this.onHoverChange,
-    this.onPressChange,
+    this.onFocusChanged,
+    this.onHoverChanged,
+    this.onPressChanged,
     this.builder,
     this.semanticLabel,
     this.excludeSemantics = false,
@@ -112,13 +112,13 @@ class PureCheckbox extends StatefulWidget {
   final ValueChanged<bool?>? onChanged;
 
   /// Called when focus changes.
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
 
   /// Called when hover changes.
-  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onHoverChanged;
 
   /// Called when press state changes.
-  final ValueChanged<bool>? onPressChange;
+  final ValueChanged<bool>? onPressChanged;
 
   /// Whether the checkbox is enabled.
   final bool enabled;
@@ -196,18 +196,18 @@ class _PureCheckboxState extends State<PureCheckbox> with WidgetStatesMixin<Pure
     final Widget gestureDetector = GestureDetector(
       onTapDown: widget._effectiveEnabled
           ? (details) {
-              updatePressState(true, widget.onPressChange);
+              updatePressState(true, widget.onPressChanged);
             }
           : null,
       onTapUp: widget._effectiveEnabled
           ? (details) {
-              updatePressState(false, widget.onPressChange);
+              updatePressState(false, widget.onPressChanged);
             }
           : null,
       onTap: widget._effectiveEnabled ? _handleActivation : null,
       onTapCancel: widget._effectiveEnabled
           ? () {
-              updatePressState(false, widget.onPressChange);
+              updatePressState(false, widget.onPressChanged);
             }
           : null,
       behavior: HitTestBehavior.opaque,
@@ -242,7 +242,7 @@ class _PureCheckboxState extends State<PureCheckbox> with WidgetStatesMixin<Pure
     super.didUpdateWidget(oldWidget);
     // A mid-press disable would otherwise leave the pressed state stuck: the
     // gesture handlers are detached, so the up/cancel never arrives.
-    releasePressWhenDisabled(disabled: () => !widget._effectiveEnabled, onPressChange: widget.onPressChange);
+    releasePressWhenDisabled(disabled: () => !widget._effectiveEnabled, onPressChanged: widget.onPressChanged);
   }
 
   @override
@@ -253,11 +253,11 @@ class _PureCheckboxState extends State<PureCheckbox> with WidgetStatesMixin<Pure
       child: PureFocusableDetector(
         enabled: widget._effectiveEnabled,
         autofocus: widget.autofocus,
-        onFocusChange: (focused) {
-          updateFocusState(focused, widget.onFocusChange);
+        onFocusChanged: (focused) {
+          updateFocusState(focused, widget.onFocusChanged);
         },
-        onHoverChange: (hovered) {
-          updateHoverState(hovered, widget.onHoverChange);
+        onHoverChanged: (hovered) {
+          updateHoverState(hovered, widget.onHoverChanged);
         },
         focusNode: widget.focusNode,
         mouseCursor: _effectiveCursor,

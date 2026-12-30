@@ -1,6 +1,7 @@
 // Ported from naked_ui; style lints relaxed to keep the upstream diff minimal.
 // ignore_for_file: cascade_invocations
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart' show kLongPressTimeout, kPressTimeout;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -82,8 +83,8 @@ void main() {
           key: key,
           onPressed: () {},
           enabled: false,
-          onHoverChange: (hovered) => hoverCalled = true,
-          onPressChange: (pressed) => pressCalled = true,
+          onHoverChanged: (hovered) => hoverCalled = true,
+          onPressChanged: (pressed) => pressCalled = true,
           child: const Text('Test Button'),
         ),
       );
@@ -106,7 +107,7 @@ void main() {
           child: PureButton(
             key: key,
             onPressed: () {},
-            onHoverChange: (hovered) => isHovered = hovered,
+            onHoverChanged: (hovered) => isHovered = hovered,
             child: const Text('Test Button'),
           ),
         ),
@@ -129,7 +130,7 @@ void main() {
         PureButton(
           key: key,
           onPressed: () {},
-          onPressChange: (pressed) => pressStates.add(pressed),
+          onPressChanged: (pressed) => pressStates.add(pressed),
           child: const Text('Test Button'),
         ),
       );
@@ -152,7 +153,7 @@ void main() {
         PureButton(
           onPressed: () {},
           focusNode: focusNode,
-          onFocusChange: (focused) => isFocused = focused,
+          onFocusChanged: (focused) => isFocused = focused,
           child: const Text('Test Button'),
         ),
       );
@@ -171,7 +172,7 @@ void main() {
             PureButton(
               onPressed: () {},
               focusNode: focusNodePureButton,
-              onFocusChange: (focused) => isFocused = focused,
+              onFocusChanged: (focused) => isFocused = focused,
               child: const Text('Test Button'),
             ),
             m.TextButton(onPressed: () {}, focusNode: focusNodeOtherButton, child: const Text('Other Button')),
@@ -234,7 +235,7 @@ void main() {
         PureButton(
           key: key,
           onLongPress: () => wasLongPressed = true,
-          onPressChange: (v) => pressStates.add(v),
+          onPressChanged: (v) => pressStates.add(v),
           child: const Text('Hold Me'),
         ),
       );
@@ -249,7 +250,7 @@ void main() {
       await tester.pump();
 
       expect(wasLongPressed, isTrue, reason: 'onLongPress should fire');
-      expect(pressStates.isNotEmpty, isTrue, reason: 'onPressChange should update during long-press');
+      expect(pressStates.isNotEmpty, isTrue, reason: 'onPressChanged should update during long-press');
       // We expect it to have gone pressed (true) during hold and false on end.
       expect(pressStates, [true, false]);
     });
@@ -258,7 +259,7 @@ void main() {
       final pressStates = <bool>[];
       var pressed = 0;
       await tester.pumpMaterialWidget(
-        PureButton(onPressed: () => pressed++, onPressChange: pressStates.add, child: const Text('Tap')),
+        PureButton(onPressed: () => pressed++, onPressChanged: pressStates.add, child: const Text('Tap')),
       );
 
       final gesture = await tester.startGesture(tester.getCenter(find.byType(PureButton)));
@@ -278,7 +279,7 @@ void main() {
         PureButton(
           onPressed: () => pressed++,
           onLongPress: () => longPressed++,
-          onPressChange: pressStates.add,
+          onPressChanged: pressStates.add,
           child: const Text('Both'),
         ),
       );
@@ -303,7 +304,7 @@ void main() {
         PureButton(
           onPressed: () => pressed++,
           onLongPress: () => longPressed++,
-          onPressChange: pressStates.add,
+          onPressChanged: pressStates.add,
           child: const Text('Both'),
         ),
       );
@@ -433,7 +434,7 @@ void main() {
         PureButton(
           autofocus: true,
           onPressed: () => pressed++,
-          onPressChange: pressStates.add,
+          onPressChanged: pressStates.add,
           child: const Text('Test Button'),
         ),
       );
@@ -456,7 +457,12 @@ void main() {
     testWidgets('unmounting during the keyboard press flash is clean', (tester) async {
       final pressStates = <bool>[];
       await tester.pumpMaterialWidget(
-        PureButton(autofocus: true, onPressed: () {}, onPressChange: pressStates.add, child: const Text('Test Button')),
+        PureButton(
+          autofocus: true,
+          onPressed: () {},
+          onPressChanged: pressStates.add,
+          child: const Text('Test Button'),
+        ),
       );
       await tester.pump();
 
@@ -557,7 +563,7 @@ void main() {
   });
 
   group('Becoming non-interactive while pressed', () {
-    // rc.4: pressed clears in the same build; onPressChange(false) waits for
+    // rc.4: pressed clears in the same build; onPressChanged(false) waits for
     // the frame, so a callback may setState on a parent.
     Future<({StateSetter rebuild, List<bool> pressChanges, PureButtonState Function() state})> pumpPressable(
       WidgetTester tester, {
@@ -578,7 +584,7 @@ void main() {
               enabled: enabled(),
               onPressed: onPressed(),
               onLongPress: onLongPress(),
-              onPressChange: (pressed) => setState(() => pressChanges.add(pressed)),
+              onPressChanged: (pressed) => setState(() => pressChanges.add(pressed)),
               builder: (_, value, _) {
                 state = value;
 
@@ -658,7 +664,7 @@ void main() {
             return PureButton(
               enabled: enabled,
               onPressed: () {},
-              onPressChange: pressChanges.add,
+              onPressChanged: pressChanges.add,
               builder: (_, state, _) {
                 builds.add((state.isPressed, state.isDisabled, List.of(pressChanges)));
 
@@ -747,7 +753,7 @@ void main() {
         PureButton(
           autofocus: true,
           onLongPress: () => longPressed++,
-          onPressChange: pressStates.add,
+          onPressChanged: pressStates.add,
           child: const Text('Hold me'),
         ),
       );
@@ -838,7 +844,7 @@ void main() {
     testWidgets('disabled button leaks no pressed state from long-press', (tester) async {
       final pressStates = <bool>[];
       await tester.pumpMaterialWidget(
-        PureButton(enabled: false, onLongPress: () {}, onPressChange: pressStates.add, child: const Text('Hold me')),
+        PureButton(enabled: false, onLongPress: () {}, onPressChanged: pressStates.add, child: const Text('Hold me')),
       );
 
       await tester.longPress(find.byType(PureButton));
@@ -849,7 +855,7 @@ void main() {
   });
 
   group('Press lifecycle edge cases', () {
-    testWidgets('removing a pressed button inside a scrollable does not call onPressChange while the tree is locked', (
+    testWidgets('removing a pressed button inside a scrollable does not call onPressChanged while the tree is locked', (
       tester,
     ) async {
       final key = GlobalKey<_RemovableButtonState>();
@@ -874,7 +880,7 @@ void main() {
           PureButton(
             onPressed: () {},
             onLongPress: () {},
-            onPressChange: pressStates.add,
+            onPressChanged: pressStates.add,
             builder: (context, s, _) {
               state = s;
               return const SizedBox(width: 100, height: 40);
@@ -908,7 +914,7 @@ void main() {
               return PureButton(
                 onPressed: () {},
                 onLongPress: longPressable ? () => setOuter(() => longPressable = false) : null,
-                onPressChange: pressChanges.add,
+                onPressChanged: pressChanges.add,
                 builder: (context, state, child) {
                   last = state;
                   return const SizedBox(width: 100, height: 40);
@@ -939,7 +945,7 @@ void main() {
           PureButton(
             autofocus: true,
             onPressed: () {},
-            onPressChange: pressStates.add,
+            onPressChanged: pressStates.add,
             builder: (context, s, _) {
               state = s;
               return const SizedBox(width: 100, height: 40);
@@ -1009,7 +1015,7 @@ void main() {
               return PureButton(
                 focusNode: node,
                 onPressed: enabled ? () {} : null,
-                onFocusChange: focusChanges.add,
+                onFocusChanged: focusChanges.add,
                 builder: (context, state, child) {
                   last = state;
                   return const SizedBox(width: 100, height: 40);
@@ -1087,7 +1093,7 @@ void main() {
           focusNode: node,
           enabled: enabled,
           onPressed: () {},
-          onFocusChange: focusEvents.add,
+          onFocusChanged: focusEvents.add,
           builder: (context, s, _) {
             state = s;
             return const SizedBox(width: 100, height: 40);
@@ -1120,7 +1126,7 @@ void main() {
         PureButton(
           focusNode: node,
           onPressed: () {},
-          onFocusChange: focusEvents.add,
+          onFocusChanged: focusEvents.add,
           child: const SizedBox(width: 10, height: 10),
         ),
       );
@@ -1150,7 +1156,7 @@ void main() {
               setOuter = setState;
               return PureButton(
                 onPressed: enabled ? () {} : null,
-                onHoverChange: hovers.add,
+                onHoverChanged: hovers.add,
                 builder: (context, state, child) {
                   last = state;
                   return const SizedBox(width: 100, height: 40);
@@ -1212,7 +1218,10 @@ void main() {
     });
 
     for (final key in [LogicalKeyboardKey.select, LogicalKeyboardKey.gameButtonA]) {
-      testWidgets('a held ${key.debugName} fires the onLongPress fallback once', (tester) async {
+      // Flutter's web simulator has no keyCode for Game Button A. Select
+      // can be sent, but WidgetsApp does not bind it to activation on web.
+      const behavior = kIsWeb ? 'does not activate on web' : 'fires the onLongPress fallback once';
+      testWidgets('a held ${key.debugName} $behavior', (tester) async {
         var longPressed = 0;
         await tester.pumpWidget(
           _widgetsHost(
@@ -1231,8 +1240,8 @@ void main() {
         await tester.sendKeyUpEvent(key);
         await tester.pump(const Duration(milliseconds: 150));
 
-        expect(longPressed, 1);
-      });
+        expect(longPressed, kIsWeb ? 0 : 1);
+      }, skip: kIsWeb && key == LogicalKeyboardKey.gameButtonA);
     }
 
     testWidgets('a modified key repeat is not swallowed when its key down was not handled', (tester) async {
@@ -1304,7 +1313,7 @@ class _RemovableButtonState extends State<_RemovableButton> {
       if (show)
         PureButton(
           onPressed: () {},
-          onPressChange: (value) => setState(() => pressed = value),
+          onPressChanged: (value) => setState(() => pressed = value),
           child: const SizedBox(height: 50),
         ),
     ],

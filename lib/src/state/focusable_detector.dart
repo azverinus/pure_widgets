@@ -13,7 +13,7 @@ import 'state_mixins.dart';
 /// [mouseCursor] change, so the child keeps its state. Disabling this widget
 /// suppresses hover-enter, empties its shortcuts and turns its actions into
 /// no-ops that still consume their intents, but keeps the [mouseCursor]. It
-/// does not suppress [onFocusChange] or [onKeyEvent]. In directional
+/// does not suppress [onFocusChanged] or [onKeyEvent]. In directional
 /// navigation mode, focus requests still follow [canRequestFocus], so a
 /// disabled control can keep focus; its intents (Enter from an app-level
 /// shortcut, say) then stop at it instead of reaching an enclosing control.
@@ -29,9 +29,9 @@ class PureFocusableDetector extends StatefulWidget {
     this.descendantsAreTraversable = true,
     this.skipTraversal = false,
     this.includeSemantics = true,
-    this.onFocusChange,
-    this.onHoverChange,
-    this.onEnableChange,
+    this.onFocusChanged,
+    this.onHoverChanged,
+    this.onEnabledChanged,
     this.onKeyEvent,
     this.focusNode,
     this.mouseCursor,
@@ -69,18 +69,18 @@ class PureFocusableDetector extends StatefulWidget {
   /// Follows the focus node, not the [Focus] widget: a node that already has
   /// focus when this widget mounts is reported after the first frame, and so
   /// is focus lost when [focusNode] is replaced by one that cannot take it.
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
 
   /// Called when the hover state changes.
   ///
   /// While [enabled] is false, entering is not reported but leaving is, so a
   /// host never stays hovered after the pointer left. When [enabled] turns
   /// true under a resting pointer, entering is reported after the frame.
-  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onHoverChanged;
 
   /// Called after the frame in which [enabled] changed, so it may call
   /// `setState`. A change undone within the same frame is not reported.
-  final ValueChanged<bool>? onEnableChange;
+  final ValueChanged<bool>? onEnabledChanged;
 
   /// The handler for key events received by the focus node.
   final FocusOnKeyEventCallback? onKeyEvent;
@@ -88,7 +88,7 @@ class PureFocusableDetector extends StatefulWidget {
   /// The externally managed focus node, if provided.
   final FocusNode? focusNode;
 
-  /// Mouse cursor. Applies whenever provided, even without [onHoverChange]
+  /// Mouse cursor. Applies whenever provided, even without [onHoverChanged]
   /// and while [enabled] is false.
   final MouseCursor? mouseCursor;
 
@@ -109,7 +109,7 @@ class PureFocusableDetector extends StatefulWidget {
 }
 
 class _PureFocusableDetectorState extends State<PureFocusableDetector> with FocusNodeMixin<PureFocusableDetector> {
-  // The enabled value last reported through onEnableChange.
+  // The enabled value last reported through onEnabledChanged.
   bool _reportedEnabled = true;
   // Whether a mouse pointer is inside, tracked while disabled too.
   bool _pointerInside = false;
@@ -121,7 +121,7 @@ class _PureFocusableDetectorState extends State<PureFocusableDetector> with Focu
   String get focusNodeDebugLabel => widget.debugLabel ?? 'PureFocusableDetector';
 
   @override
-  ValueChanged<bool>? get onFocusChange => widget.onFocusChange;
+  ValueChanged<bool>? get onFocusChanged => widget.onFocusChanged;
 
   @override
   void initState() {
@@ -146,24 +146,24 @@ class _PureFocusableDetectorState extends State<PureFocusableDetector> with Focu
     final enabled = widget.enabled;
     if (enabled && _pointerInside) {
       // MouseRegion does not repeat onEnter for a pointer that stayed inside.
-      widget.onHoverChange?.call(true);
+      widget.onHoverChanged?.call(true);
     }
     if (enabled != _reportedEnabled) {
       _reportedEnabled = enabled;
-      widget.onEnableChange?.call(enabled);
+      widget.onEnabledChanged?.call(enabled);
     }
   }
 
   void _handleEnter(PointerEnterEvent event) {
     _pointerInside = true;
     if (widget.enabled) {
-      widget.onHoverChange?.call(true);
+      widget.onHoverChanged?.call(true);
     }
   }
 
   void _handleExit(PointerExitEvent event) {
     _pointerInside = false;
-    widget.onHoverChange?.call(false);
+    widget.onHoverChanged?.call(false);
   }
 
   // Focus caches focusability until its listener runs. Read the attached
@@ -213,7 +213,7 @@ class _PureFocusableDetectorState extends State<PureFocusableDetector> with Focu
     // reports, so a pointer that leaves a disabled control does not leave it
     // hovered. It tracks the pointer while disabled, so enabling the control
     // under a resting pointer reports the hover.
-    final hoverable = widget.onHoverChange != null;
+    final hoverable = widget.onHoverChanged != null;
     result = MouseRegion(
       onEnter: hoverable ? _handleEnter : null,
       onExit: hoverable ? _handleExit : null,

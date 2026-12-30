@@ -102,16 +102,16 @@ class PureToggle extends StatefulWidget {
     this.enableFeedback = true,
     this.focusNode,
     this.autofocus = false,
-    this.onFocusChange,
-    this.onHoverChange,
-    this.onPressChange,
+    this.onFocusChanged,
+    this.onHoverChanged,
+    this.onPressChanged,
     this.builder,
     this.semanticLabel,
     this.asSwitch = false,
     this.excludeSemantics = false,
     this.draggable = false,
     this.dragExtent,
-    this.onDragChange,
+    this.onDragChanged,
   }) : assert(child != null || builder != null, 'Either child or builder must be provided');
 
   /// The current selection state.
@@ -139,13 +139,13 @@ class PureToggle extends StatefulWidget {
   final bool autofocus;
 
   /// Called when focus changes.
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
 
   /// Called when hover changes.
-  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onHoverChanged;
 
   /// Called when the pressed state changes.
-  final ValueChanged<bool>? onPressChange;
+  final ValueChanged<bool>? onPressChanged;
 
   /// Builds the toggle using the current [PureToggleState].
   final ValueWidgetBuilder<PureToggleState>? builder;
@@ -179,7 +179,7 @@ class PureToggle extends StatefulWidget {
   final double? dragExtent;
 
   /// Called when a drag gesture starts (`true`) and ends (`false`).
-  final ValueChanged<bool>? onDragChange;
+  final ValueChanged<bool>? onDragChanged;
 
   bool get _effectiveEnabled => enabled && onChanged != null;
 
@@ -205,8 +205,8 @@ class _PureToggleState extends State<PureToggle> with WidgetStatesMixin<PureTogg
     _dragStartX = details.localPosition.dx;
     _dragStartValue = widget.value ? 1.0 : 0.0;
     _dragPosition = _dragStartValue;
-    updateDragState(true, widget.onDragChange);
-    updatePressState(true, widget.onPressChange);
+    updateDragState(true, widget.onDragChanged);
+    updatePressState(true, widget.onPressChanged);
   }
 
   void _handleDragUpdate(DragUpdateDetails details) {
@@ -221,8 +221,8 @@ class _PureToggleState extends State<PureToggle> with WidgetStatesMixin<PureTogg
   // A cancelled pointer sequence must not commit a value change — mirror the
   // mid-drag disable path: drop the drag state without calling onChanged.
   void _abandonDrag() {
-    if (updateDragState(false, widget.onDragChange)) {
-      updatePressState(false, widget.onPressChange);
+    if (updateDragState(false, widget.onDragChanged)) {
+      updatePressState(false, widget.onPressChanged);
     }
   }
 
@@ -232,8 +232,8 @@ class _PureToggleState extends State<PureToggle> with WidgetStatesMixin<PureTogg
     }
 
     final landed = _dragPosition >= 0.5;
-    updateDragState(false, widget.onDragChange);
-    updatePressState(false, widget.onPressChange);
+    updateDragState(false, widget.onDragChanged);
+    updatePressState(false, widget.onPressChanged);
 
     if (landed != widget.value) {
       _proposeValue(landed);
@@ -272,13 +272,13 @@ class _PureToggleState extends State<PureToggle> with WidgetStatesMixin<PureTogg
               recognizer
                 ..gestureSettings = gestureSettings
                 ..onTapDown = (_) {
-                  updatePressState(true, widget.onPressChange);
+                  updatePressState(true, widget.onPressChanged);
                 }
                 ..onTapUp = (_) {
-                  updatePressState(false, widget.onPressChange);
+                  updatePressState(false, widget.onPressChanged);
                 }
                 ..onTap = _activate
-                ..onTapCancel = () => updatePressState(false, widget.onPressChange);
+                ..onTapCancel = () => updatePressState(false, widget.onPressChanged);
             },
           ),
         if (_dragEnabled)
@@ -327,17 +327,17 @@ class _PureToggleState extends State<PureToggle> with WidgetStatesMixin<PureTogg
     // Turning off drag detaches the recognizer, so an accepted drag will no
     // longer get an end or cancel callback. Notify after build, drag first.
     final abandonedDrag = !_dragEnabled && updateDragState(false, null);
-    final onDragChange = widget.onDragChange;
-    if (abandonedDrag && onDragChange != null) {
+    final onDragChanged = widget.onDragChanged;
+    if (abandonedDrag && onDragChanged != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !isDragged) {
-          onDragChange(false);
+          onDragChanged(false);
         }
       });
     }
     releasePressWhenDisabled(
       disabled: () => abandonedDrag || !widget._effectiveEnabled,
-      onPressChange: widget.onPressChange,
+      onPressChanged: widget.onPressChanged,
     );
   }
 
@@ -345,12 +345,12 @@ class _PureToggleState extends State<PureToggle> with WidgetStatesMixin<PureTogg
   void dispose() {
     // A recognizer can be disposed before reporting the end of an accepted
     // gesture. Report any remaining releases after the tree unlocks.
-    final onDragChange = isDragged ? widget.onDragChange : null;
-    final onPressChange = isPressed ? widget.onPressChange : null;
-    if (onDragChange != null || onPressChange != null) {
+    final onDragChanged = isDragged ? widget.onDragChanged : null;
+    final onPressChanged = isPressed ? widget.onPressChanged : null;
+    if (onDragChanged != null || onPressChanged != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        onDragChange?.call(false);
-        onPressChange?.call(false);
+        onDragChanged?.call(false);
+        onPressChanged?.call(false);
       });
     }
     super.dispose();
@@ -362,8 +362,8 @@ class _PureToggleState extends State<PureToggle> with WidgetStatesMixin<PureTogg
     child: PureFocusableDetector(
       enabled: widget._effectiveEnabled,
       autofocus: widget.autofocus,
-      onFocusChange: (f) => updateFocusState(f, widget.onFocusChange),
-      onHoverChange: (h) => updateHoverState(h, widget.onHoverChange),
+      onFocusChanged: (f) => updateFocusState(f, widget.onFocusChanged),
+      onHoverChanged: (h) => updateHoverState(h, widget.onHoverChanged),
       focusNode: widget.focusNode,
       mouseCursor: _effectiveCursor,
       shortcuts: PureIntentActions.toggle.shortcuts,
@@ -1014,9 +1014,9 @@ class PureToggleOption<T> extends StatefulWidget {
     this.enableFeedback = true,
     this.focusNode,
     this.autofocus = false,
-    this.onFocusChange,
-    this.onHoverChange,
-    this.onPressChange,
+    this.onFocusChanged,
+    this.onHoverChanged,
+    this.onPressChanged,
     this.builder,
     this.semanticLabel,
     this.excludeSemantics = false,
@@ -1047,13 +1047,13 @@ class PureToggleOption<T> extends StatefulWidget {
   final bool autofocus;
 
   /// Called when the option's focus state changes.
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
 
   /// Called when the pointer enters or leaves the option.
-  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onHoverChanged;
 
   /// Called when the option's pressed state changes.
-  final ValueChanged<bool>? onPressChange;
+  final ValueChanged<bool>? onPressChanged;
 
   /// Builds the option from its current interaction and selection state.
   final ValueWidgetBuilder<PureToggleOptionState<T>>? builder;
@@ -1104,9 +1104,9 @@ class _PureToggleOptionState<T> extends State<PureToggleOption<T>>
       return;
     }
 
-    _reportDisabledState(updateHoverState(false, null) ? widget.onHoverChange : null, epoch);
-    releasePressWhenDisabled(disabled: () => isDisabled, onPressChange: widget.onPressChange);
-    _reportDisabledState(updateFocusState(false, null) ? widget.onFocusChange : null, epoch);
+    _reportDisabledState(updateHoverState(false, null) ? widget.onHoverChanged : null, epoch);
+    releasePressWhenDisabled(disabled: () => isDisabled, onPressChanged: widget.onPressChanged);
+    _reportDisabledState(updateFocusState(false, null) ? widget.onFocusChanged : null, epoch);
   }
 
   void _reportDisabledState(ValueChanged<bool>? callback, int epoch) {
@@ -1176,10 +1176,10 @@ class _PureToggleOptionState<T> extends State<PureToggleOption<T>>
     final cursor = isEnabled ? (widget.mouseCursor ?? SystemMouseCursors.click) : SystemMouseCursors.basic;
 
     final Widget gestureDetector = GestureDetector(
-      onTapDown: isEnabled ? (_) => updatePressState(true, widget.onPressChange) : null,
-      onTapUp: isEnabled ? (_) => updatePressState(false, widget.onPressChange) : null,
+      onTapDown: isEnabled ? (_) => updatePressState(true, widget.onPressChanged) : null,
+      onTapUp: isEnabled ? (_) => updatePressState(false, widget.onPressChanged) : null,
       onTap: isEnabled ? () => _activate(scope) : null,
-      onTapCancel: isEnabled ? () => updatePressState(false, widget.onPressChange) : null,
+      onTapCancel: isEnabled ? () => updatePressState(false, widget.onPressChanged) : null,
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
       child: wrappedContent,
@@ -1228,11 +1228,11 @@ class _PureToggleOptionState<T> extends State<PureToggleOption<T>>
         canRequestFocus: isEnabled,
         skipTraversal: !scope.controller.isRovingTarget(entry),
         descendantsAreTraversable: false,
-        onFocusChange: (f) {
+        onFocusChanged: (f) {
           scope.controller.handleFocusChange(entry, f);
-          updateFocusState(f, widget.onFocusChange);
+          updateFocusState(f, widget.onFocusChanged);
         },
-        onHoverChange: (h) => updateHoverState(h, widget.onHoverChange),
+        onHoverChanged: (h) => updateHoverState(h, widget.onHoverChanged),
         focusNode: effectiveFocusNode,
         mouseCursor: cursor,
         shortcuts: shortcuts,

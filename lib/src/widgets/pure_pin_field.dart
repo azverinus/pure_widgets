@@ -204,7 +204,7 @@ class PurePinField extends StatefulWidget {
   ///
   /// The editor is obscured, and input-method personalization, suggestions and
   /// autocorrection are off.
-  const PurePinField({
+  PurePinField({
     required this.length,
     required this.builder,
     required this.slotBuilder,
@@ -232,15 +232,15 @@ class PurePinField extends StatefulWidget {
     this.excludeSemantics = false,
     this.stateAnimationDuration,
     this.errorDisplayDuration,
-  }) : _isSecret = true,
-       assert(controller == null || initialValue == null, 'initialValue must be null when controller is provided'),
-       assert(length > 0, 'length must be greater than 0');
+  }) : _isSecret = true {
+    _validateConfiguration();
+  }
 
   /// Creates a headless field for a one-time code with [length] slots.
   ///
   /// Builders receive the characters, assistive technologies read the code, and
   /// [autofillHints] defaults to [AutofillHints.oneTimeCode].
-  const PurePinField.otp({
+  PurePinField.otp({
     required this.length,
     required this.builder,
     required this.slotBuilder,
@@ -268,13 +268,13 @@ class PurePinField extends StatefulWidget {
     this.excludeSemantics = false,
     this.stateAnimationDuration,
     this.errorDisplayDuration,
-  }) : _isSecret = false,
-       assert(controller == null || initialValue == null, 'initialValue must be null when controller is provided'),
-       assert(length > 0, 'length must be greater than 0');
+  }) : _isSecret = false {
+    _validateConfiguration();
+  }
 
   final bool _isSecret;
 
-  /// The number of character slots.
+  /// The number of character slots, which must be positive.
   final int length;
 
   /// Builds the assembled field around the prebuilt [slotBuilder] slots.
@@ -296,6 +296,8 @@ class PurePinField extends StatefulWidget {
   final FocusNode? focusNode;
 
   /// The initial value when [controller] is not provided.
+  ///
+  /// Supplying both throws an [ArgumentError] before the controller is read.
   final String? initialValue;
 
   /// Whether the field accepts input.
@@ -392,6 +394,15 @@ class PurePinField extends StatefulWidget {
 
   /// How long the error state shows before the input clears.
   final Duration? errorDisplayDuration;
+
+  void _validateConfiguration() {
+    if (controller != null && initialValue != null) {
+      throw ArgumentError('Provide either controller or initialValue, not both.');
+    }
+    if (length <= 0) {
+      throw ArgumentError.value(length, 'length', 'Must be greater than zero.');
+    }
+  }
 
   @override
   State<PurePinField> createState() => _PurePinFieldState();
@@ -893,8 +904,8 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
         semanticLabel: widget.semanticLabel,
         semanticHint: widget.semanticHint,
         excludeSemantics: widget.excludeSemantics,
-        onHoverChange: (value) => setState(() => _hovered = value),
-        onPressChange: (value) {
+        onHoverChanged: (value) => setState(() => _hovered = value),
+        onPressChanged: (value) {
           // A press can be released after the editor has unmounted.
           if (mounted) {
             setState(() => _pressed = value);

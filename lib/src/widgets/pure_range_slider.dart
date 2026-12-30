@@ -66,9 +66,9 @@ class PureRangeSlider extends StatelessWidget {
     this.onChanged,
     this.onChangeStart,
     this.onChangeEnd,
-    this.onHoverChange,
-    this.onDragChange,
-    this.onFocusChange,
+    this.onHoverChanged,
+    this.onDragChanged,
+    this.onFocusChanged,
     this.enabled = true,
     this.mouseCursor = SystemMouseCursors.click,
     this.enableFeedback = true,
@@ -130,15 +130,15 @@ class PureRangeSlider extends StatelessWidget {
   final ValueChanged<PureRangeValues>? onChangeEnd;
 
   /// Called when pointer hover changes.
-  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onHoverChanged;
 
   /// Called when pointer-drag state changes.
   ///
   /// The callback supplied at the start receives both notifications.
-  final ValueChanged<bool>? onDragChange;
+  final ValueChanged<bool>? onDragChanged;
 
   /// Called when aggregate thumb focus changes.
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
 
   /// Whether user interaction is enabled.
   final bool enabled;
@@ -190,9 +190,9 @@ class PureRangeSlider extends StatelessWidget {
       onChanged: onChanged == null ? null : (next) => onChanged!(_toRange(next)),
       onChangeStart: onChangeStart == null ? null : (next) => onChangeStart!(_toRange(next)),
       onChangeEnd: onChangeEnd == null ? null : (next) => onChangeEnd!(_toRange(next)),
-      onHoverChange: onHoverChange,
-      onDragChange: onDragChange,
-      onFocusChange: onFocusChange,
+      onHoverChanged: onHoverChanged,
+      onDragChanged: onDragChanged,
+      onFocusChanged: onFocusChanged,
       enabled: enabled,
       mouseCursor: mouseCursor,
       enableFeedback: enableFeedback,

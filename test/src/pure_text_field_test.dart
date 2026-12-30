@@ -291,14 +291,14 @@ void main() {
   });
 
   group('Focus, hover, and outside taps', () {
-    testWidgets('onFocusChange notifies focus gain/loss', (tester) async {
+    testWidgets('onFocusChanged notifies focus gain/loss', (tester) async {
       final ctl = TextEditingController();
       final node = FocusNode();
       final events = <bool>[];
 
       await _pumpApp(
         tester,
-        child: PureTextField(controller: ctl, focusNode: node, onFocusChange: events.add, builder: _builder()),
+        child: PureTextField(controller: ctl, focusNode: node, onFocusChanged: events.add, builder: _builder()),
       );
 
       // Focus
@@ -396,7 +396,7 @@ void main() {
         child: StatefulBuilder(
           builder: (context, setState) {
             rebuild = setState;
-            return PureTextField(focusNode: node, onFocusChange: events.add, builder: _builder());
+            return PureTextField(focusNode: node, onFocusChanged: events.add, builder: _builder());
           },
         ),
       );
@@ -435,7 +435,7 @@ void main() {
           mainAxisSize: MainAxisSize.min,
           children: [
             Focus(focusNode: before, child: const Text('Before')),
-            PureTextField(focusNode: field, onFocusChange: events.add, builder: _builder()),
+            PureTextField(focusNode: field, onFocusChanged: events.add, builder: _builder()),
             Focus(focusNode: after, child: const Text('After')),
           ],
         ),
@@ -478,7 +478,7 @@ void main() {
                 focusNode: focusNode,
                 ignorePointers: true,
                 onTap: () => fieldTaps++,
-                onPressChange: pressChanges.add,
+                onPressChanged: pressChanges.add,
                 onChanged: textChanges.add,
                 builder: _builder(),
               ),
@@ -565,7 +565,7 @@ void main() {
                 updateHost = setState;
                 return PureTextField(
                   enabled: enabled,
-                  onHoverChange: (hovered) => updateHost(() => hover.add(hovered)),
+                  onHoverChanged: (hovered) => updateHost(() => hover.add(hovered)),
                   builder: (context, state, editable) {
                     snapshot = state;
                     return editable;
@@ -615,7 +615,7 @@ void main() {
             updateHost = setState;
             return PureTextField(
               enabled: enabled,
-              onHoverChange: (hovered) {
+              onHoverChanged: (hovered) {
                 hover.add(hovered);
                 if (!hovered) {
                   updateHost(() => releaseRebuilds++);
@@ -652,12 +652,12 @@ void main() {
       await mouse.removePointer();
     });
 
-    testWidgets('onHoverChange toggles with mouse enter/exit', (tester) async {
+    testWidgets('onHoverChanged toggles with mouse enter/exit', (tester) async {
       bool? hover;
       await _pumpApp(
         tester,
         child: PureTextField(
-          onHoverChange: (v) => hover = v,
+          onHoverChanged: (v) => hover = v,
           builder: _builder(padding: const EdgeInsets.all(12)),
         ),
       );

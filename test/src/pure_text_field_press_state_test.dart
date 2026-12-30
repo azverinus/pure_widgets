@@ -22,8 +22,8 @@ Future<void> _pumpField(
               minLines: minLines,
               maxLines: maxLines,
               scrollController: scrollController,
-              onTapChange: changes.tap.add,
-              onPressChange: changes.aggregate.add,
+              onTapChanged: changes.tap.add,
+              onPressChanged: changes.aggregate.add,
               builder: (context, state, editable) => editable,
             ),
           ),
@@ -197,8 +197,8 @@ void main() {
             return PureTextField(
               controller: controller,
               enabled: enabled,
-              onTapChange: changes.tap.add,
-              onPressChange: (pressed) {
+              onTapChanged: changes.tap.add,
+              onPressChanged: (pressed) {
                 changes.aggregate.add(pressed);
                 if (!pressed) {
                   setHostState(() => callbackRebuilds++);
@@ -254,8 +254,8 @@ void main() {
               updateHost = setState;
               return PureTextField(
                 enabled: enabled,
-                onTapChange: changes.tap.add,
-                onPressChange: changes.aggregate.add,
+                onTapChanged: changes.tap.add,
+                onPressChanged: changes.aggregate.add,
                 builder: (context, state, editable) {
                   fieldState = state;
                   return editable;
@@ -309,8 +309,8 @@ void main() {
                   focusNode: focusNode,
                   ignorePointers: ignorePointers,
                   onTap: () => taps++,
-                  onTapChange: changes.tap.add,
-                  onPressChange: changes.aggregate.add,
+                  onTapChanged: changes.tap.add,
+                  onPressChanged: changes.aggregate.add,
                   builder: (context, state, editable) =>
                       StatefulBuilder(key: adornment, builder: (context, setState) => editable),
                 );
@@ -365,8 +365,8 @@ void main() {
             return showField
                 ? PureTextField(
                     controller: controller,
-                    onTapChange: changes.tap.add,
-                    onPressChange: (pressed) {
+                    onTapChanged: changes.tap.add,
+                    onPressChanged: (pressed) {
                       changes.aggregate.add(pressed);
                       if (!pressed) {
                         setHostState(() => callbackRebuilds++);
@@ -413,8 +413,8 @@ void main() {
             controller: controller,
             focusNode: focusNode,
             enabled: false,
-            onTapChange: changes.tap.add,
-            onPressChange: changes.aggregate.add,
+            onTapChanged: changes.tap.add,
+            onPressChanged: changes.aggregate.add,
             builder: (context, state, editable) => editable,
           ),
         ),
@@ -454,8 +454,8 @@ void main() {
           controller: controller,
           focusNode: focusNode,
           enabled: false,
-          onTapChange: changes.tap.add,
-          onPressChange: changes.aggregate.add,
+          onTapChanged: changes.tap.add,
+          onPressChanged: changes.aggregate.add,
           builder: (context, state, editable) => editable,
         ),
       ),

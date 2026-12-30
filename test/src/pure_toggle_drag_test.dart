@@ -12,8 +12,8 @@ void main() {
     bool value = false,
     bool draggable = true,
     double? dragExtent,
-    ValueChanged<bool>? onDragChange,
-    ValueChanged<bool>? onPressChange,
+    ValueChanged<bool>? onDragChanged,
+    ValueChanged<bool>? onPressChanged,
     bool enableFeedback = true,
     TextDirection textDirection = TextDirection.ltr,
     PureToggleState Function(PureToggleState)? onState,
@@ -26,8 +26,8 @@ void main() {
         onChanged: onChanged,
         draggable: draggable,
         dragExtent: dragExtent,
-        onDragChange: onDragChange,
-        onPressChange: onPressChange,
+        onDragChanged: onDragChanged,
+        onPressChanged: onPressChanged,
         enableFeedback: enableFeedback,
         asSwitch: true,
         builder: (context, state, child) {
@@ -181,9 +181,9 @@ void main() {
       expect(changes, [true]);
     });
 
-    testWidgets('onDragChange reports start and end', (tester) async {
+    testWidgets('onDragChanged reports start and end', (tester) async {
       final dragChanges = <bool>[];
-      await tester.pumpWidget(buildToggle(onChanged: (_) {}, onDragChange: dragChanges.add));
+      await tester.pumpWidget(buildToggle(onChanged: (_) {}, onDragChanged: dragChanges.add));
 
       final gesture = await tester.startGesture(tester.getCenter(find.byKey(key)));
       await gesture.moveBy(const Offset(20, 0));
@@ -214,7 +214,7 @@ void main() {
       final changes = <bool>[];
       final dragChanges = <bool>[];
 
-      await tester.pumpWidget(buildToggle(onChanged: changes.add, onDragChange: dragChanges.add));
+      await tester.pumpWidget(buildToggle(onChanged: changes.add, onDragChanged: dragChanges.add));
 
       final gesture = await tester.startGesture(tester.getCenter(find.byKey(key)));
       await gesture.moveBy(const Offset(80, 0));
@@ -222,7 +222,7 @@ void main() {
       expect(dragChanges, [true]);
 
       // Disable mid-drag: onChanged becomes null.
-      await tester.pumpWidget(buildToggle(onChanged: null, onDragChange: dragChanges.add));
+      await tester.pumpWidget(buildToggle(onChanged: null, onDragChanged: dragChanges.add));
       expect(dragChanges, [true, false]);
 
       await gesture.up();
@@ -272,8 +272,8 @@ void main() {
                 onChanged: disable && !allowDrag ? null : changes.add,
                 draggable: disable || allowDrag,
                 onState: (state) => last = state,
-                onDragChange: (active) => setState(() => releases.add('drag: $active')),
-                onPressChange: (active) => setState(() => releases.add('press: $active')),
+                onDragChanged: (active) => setState(() => releases.add('drag: $active')),
+                onPressChanged: (active) => setState(() => releases.add('press: $active')),
               );
             },
           ),
@@ -313,8 +313,8 @@ void main() {
             return showToggle
                 ? buildToggle(
                     onChanged: changes.add,
-                    onDragChange: (active) => setState(() => releases.add('drag: $active')),
-                    onPressChange: (active) => setState(() => releases.add('press: $active')),
+                    onDragChanged: (active) => setState(() => releases.add('drag: $active')),
+                    onPressChanged: (active) => setState(() => releases.add('press: $active')),
                   )
                 : const SizedBox.shrink();
           },

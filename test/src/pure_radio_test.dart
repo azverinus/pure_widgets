@@ -122,7 +122,7 @@ void main() {
             child: PureRadio<String>(
               key: _key,
               value: 'test',
-              onHoverChange: hovers.add,
+              onHoverChanged: hovers.add,
               child: const SizedBox.square(dimension: 24),
             ),
           ),
@@ -144,7 +144,7 @@ void main() {
           onChanged: (_) {},
           child: PureRadio<String>(
             value: 'test',
-            onHoverChange: hovers.add,
+            onHoverChanged: hovers.add,
             builder: (context, state, child) {
               snapshot = state;
               return const SizedBox.square(dimension: 24);
@@ -183,7 +183,7 @@ void main() {
           onChanged: (_) {},
           child: PureRadio<String>(
             value: 'test',
-            onPressChange: (pressed) => isPressed = pressed,
+            onPressChanged: (pressed) => isPressed = pressed,
             child: const SizedBox(width: 24, height: 24),
           ),
         ),
@@ -229,7 +229,7 @@ void main() {
                 child: PureRadio<String>(
                   value: 'test',
                   focusNode: focus,
-                  onPressChange: (pressed) => setState(() => presses.add(pressed)),
+                  onPressChanged: (pressed) => setState(() => presses.add(pressed)),
                   builder: (context, state, child) {
                     snapshot = state;
                     controller = PureRadioState.flagsOf<String>(context);
@@ -306,8 +306,8 @@ void main() {
                   if (showRadio)
                     PureRadio<String>(
                       value: 'test',
-                      onHoverChange: (hovered) => setState(() => hovers.add(hovered)),
-                      onPressChange: (pressed) => setState(() => presses.add(pressed)),
+                      onHoverChanged: (hovered) => setState(() => hovers.add(hovered)),
+                      onPressChanged: (pressed) => setState(() => presses.add(pressed)),
                       child: size,
                     ),
                 ],
@@ -354,8 +354,8 @@ void main() {
               onChanged: (_) => fail('A removed radio cannot select'),
               child: PureRadio<String>(
                 value: 'test',
-                onHoverChange: (hovered) => report('hover', hovered),
-                onPressChange: (pressed) => report('press', pressed),
+                onHoverChanged: (hovered) => report('hover', hovered),
+                onPressChanged: (pressed) => report('press', pressed),
                 child: const SizedBox.square(dimension: 24),
               ),
             );
@@ -395,7 +395,7 @@ void main() {
               value: 'test',
               autofocus: true,
               focusNode: given,
-              onFocusChange: changes.add,
+              onFocusChanged: changes.add,
               builder: (context, state, child) {
                 currentNode = Focus.of(context);
                 snapshot = state;
@@ -441,7 +441,7 @@ void main() {
           onChanged: (_) {},
           child: PureRadio<String>(
             value: 'test',
-            onFocusChange: (focused) => isFocused = focused,
+            onFocusChanged: (focused) => isFocused = focused,
             focusNode: focusNode,
             child: const SizedBox(width: 24, height: 24),
           ),

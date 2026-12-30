@@ -74,6 +74,10 @@ held the plaintext.
 | `slot.obscureValue && slot.isFilled ? '•' : slot.character` | Secret: `slot.isFilled ? '•' : null`. Code: `slot.character` |
 | `state.value` | Secret: read `controller` or `onChanged`. Code: `state.value`, now nullable |
 
+Both constructors now validate their arguments in release builds, so they are no longer `const`. Remove `const` from
+the call and from any enclosing constant expression. Supplying both `controller` and `initialValue`, or a `length`
+below one, throws an `ArgumentError`.
+
 Switching modes preserves the value and focus and reconnects the platform keyboard. Switching to OTP makes the
 current value readable. Clear the controller first if the next mode should start empty.
 

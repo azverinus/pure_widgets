@@ -37,10 +37,10 @@ import 'focus_handoff.dart';
 ///   Widget build(BuildContext context) {
 ///     return PureFocusableDetector(
 ///       enabled: widget.enabled,
-///       onHoverChange: (hovered) =>
-///           updateHoverState(hovered, widget.onHoverChange),
-///       onFocusChange: (focused) =>
-///           updateFocusState(focused, widget.onFocusChange),
+///       onHoverChanged: (hovered) =>
+///           updateHoverState(hovered, widget.onHoverChanged),
+///       onFocusChanged: (focused) =>
+///           updateFocusState(focused, widget.onFocusChanged),
 ///       child: MyChild(isPressed: isPressed),
 ///     );
 ///   }
@@ -150,9 +150,9 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
 
   /// Update hover state and fire callback only if the state actually changed.
   @protected
-  bool updateHoverState(bool value, ValueChanged<bool>? onHoverChange) {
+  bool updateHoverState(bool value, ValueChanged<bool>? onHoverChanged) {
     if (updateState(WidgetState.hovered, value)) {
-      _report(onHoverChange, value);
+      _report(onHoverChanged, value);
 
       return true;
     }
@@ -162,9 +162,9 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
 
   /// Update focus state and fire callback only if the state actually changed.
   @protected
-  bool updateFocusState(bool value, ValueChanged<bool>? onFocusChange) {
+  bool updateFocusState(bool value, ValueChanged<bool>? onFocusChanged) {
     if (updateState(WidgetState.focused, value)) {
-      _report(onFocusChange, value);
+      _report(onFocusChanged, value);
 
       return true;
     }
@@ -174,9 +174,9 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
 
   /// Update press state and fire callback only if the state actually changed.
   @protected
-  bool updatePressState(bool value, ValueChanged<bool>? onPressChange) {
+  bool updatePressState(bool value, ValueChanged<bool>? onPressChanged) {
     if (updateState(WidgetState.pressed, value)) {
-      _report(onPressChange, value);
+      _report(onPressChanged, value);
 
       return true;
     }
@@ -185,37 +185,37 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
   }
 
   /// Clears a press that [disabled] still reports, then notifies
-  /// [onPressChange] on the next frame.
+  /// [onPressChanged] on the next frame.
   ///
   /// A control disabled mid-press loses its gesture handlers, so the release
   /// never arrives on its own. Call this from [State.didUpdateWidget] or
   /// [State.didChangeDependencies]: the pressed state clears in the same
   /// build, while the notification waits for the end of the frame, because a
-  /// parent that calls `setState` from [onPressChange] cannot do so during
+  /// parent that calls `setState` from [onPressChanged] cannot do so during
   /// build. The notification is skipped when the control unmounts or is
   /// pressed again before then; it still runs when the control is enabled
   /// again, because the press was already cleared and the consumer was last
   /// told `true`.
   @protected
-  void releasePressWhenDisabled({required bool Function() disabled, required ValueChanged<bool>? onPressChange}) {
+  void releasePressWhenDisabled({required bool Function() disabled, required ValueChanged<bool>? onPressChanged}) {
     if (!disabled() || !updatePressState(false, null)) {
       return;
     }
-    if (onPressChange == null) {
+    if (onPressChanged == null) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !isPressed) {
-        onPressChange(false);
+        onPressChanged(false);
       }
     });
   }
 
   /// Update drag state and fire callback only if the state actually changed.
   @protected
-  bool updateDragState(bool value, ValueChanged<bool>? onDragChange) {
+  bool updateDragState(bool value, ValueChanged<bool>? onDragChanged) {
     if (updateState(WidgetState.dragged, value)) {
-      _report(onDragChange, value);
+      _report(onDragChanged, value);
 
       return true;
     }
@@ -233,9 +233,9 @@ mixin WidgetStatesMixin<T extends StatefulWidget> on State<T> {
 
   /// Update selected state and fire callback only if the state actually changed.
   @protected
-  bool updateSelectedState(bool value, ValueChanged<bool>? onSelectedChange) {
+  bool updateSelectedState(bool value, ValueChanged<bool>? onSelectedChanged) {
     if (updateState(WidgetState.selected, value)) {
-      _report(onSelectedChange, value);
+      _report(onSelectedChanged, value);
 
       return true;
     }
@@ -271,7 +271,7 @@ mixin FocusNodeMixin<T extends StatefulWidget> on State<T> {
   /// including focus the node already had when this state mounted (after the
   /// first frame) and focus lost across a node swap.
   @protected
-  ValueChanged<bool>? get onFocusChange => null;
+  ValueChanged<bool>? get onFocusChanged => null;
 
   /// Debug label used when creating an internal focus node.
   @protected
@@ -299,7 +299,7 @@ mixin FocusNodeMixin<T extends StatefulWidget> on State<T> {
       return;
     }
     _lastReportedFocus = focused;
-    onFocusChange?.call(focused);
+    onFocusChanged?.call(focused);
   }
 
   @override

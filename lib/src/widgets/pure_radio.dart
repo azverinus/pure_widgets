@@ -72,9 +72,9 @@ class PureRadio<T> extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.toggleable = false,
-    this.onFocusChange,
-    this.onHoverChange,
-    this.onPressChange,
+    this.onFocusChanged,
+    this.onHoverChanged,
+    this.onPressChanged,
     this.builder,
     this.groupRegistry,
     this.semanticLabel,
@@ -109,20 +109,20 @@ class PureRadio<T> extends StatefulWidget {
   final bool toggleable;
 
   /// Called when focus changes.
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
 
   /// Called after the frame when the hover highlight changes.
   ///
   /// Disabling or removing a hovered radio reports `false`. On removal, the
   /// notification can arrive after the callback owner has been disposed. If
   /// the callback uses [State.setState], check [State.mounted] first.
-  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onHoverChanged;
 
   /// Called after the frame when the pointer press state changes.
   ///
   /// Disabling or removing a pressed radio reports `false`. The same lifetime
-  /// rules as [onHoverChange] apply.
-  final ValueChanged<bool>? onPressChange;
+  /// rules as [onHoverChanged] apply.
+  final ValueChanged<bool>? onPressChanged;
 
   /// Builds the radio using the current [PureRadioState].
   final ValueWidgetBuilder<PureRadioState<T>>? builder;
@@ -170,7 +170,7 @@ class _PureRadioState<T> extends State<PureRadio<T>> with FocusNodeMixin<PureRad
 
   @protected
   @override
-  ValueChanged<bool>? get onFocusChange => widget.onFocusChange;
+  ValueChanged<bool>? get onFocusChanged => widget.onFocusChanged;
 
   @override
   void initState() {
@@ -198,11 +198,11 @@ class _PureRadioState<T> extends State<PureRadio<T>> with FocusNodeMixin<PureRad
       }
       if (_lastReportedHover != _hovered) {
         _lastReportedHover = _hovered;
-        widget.onHoverChange?.call(_hovered!);
+        widget.onHoverChanged?.call(_hovered!);
       }
       if (_lastReportedPressed != _pressed) {
         _lastReportedPressed = _pressed;
-        widget.onPressChange?.call(_pressed!);
+        widget.onPressChanged?.call(_pressed!);
       }
     });
   }
@@ -210,8 +210,8 @@ class _PureRadioState<T> extends State<PureRadio<T>> with FocusNodeMixin<PureRad
   @override
   void dispose() {
     FocusManager.instance.removeHighlightModeListener(_handleHighlightMode);
-    final releaseHover = _lastReportedHover == true ? widget.onHoverChange : null;
-    final releasePress = _lastReportedPressed == true ? widget.onPressChange : null;
+    final releaseHover = _lastReportedHover == true ? widget.onHoverChanged : null;
+    final releasePress = _lastReportedPressed == true ? widget.onPressChanged : null;
     if (releaseHover != null || releasePress != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         releaseHover?.call(false);

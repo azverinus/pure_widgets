@@ -202,6 +202,7 @@ void main() {
       });
       testWidgets('keeps menu open when closeOnActivate is false on menu item', (tester) async {
         bool onMenuCloseCalled = false;
+        final selections = <String>[];
         const menuKey = Key('menu');
         const item1Key = Key('item1');
         final controller = MenuController();
@@ -209,6 +210,7 @@ void main() {
         await tester.pumpMaterialWidget(
           PureMenu<String>(
             controller: controller,
+            onSelected: selections.add,
             onClose: () => onMenuCloseCalled = true,
             overlayBuilder: (context, info) => Container(
               key: menuKey,
@@ -232,6 +234,7 @@ void main() {
         await tester.tap(find.text('Item 1'));
         await tester.pumpAndSettle();
 
+        expect(selections, ['item1']);
         // Menu should still be open since closeOnActivate is false
         expect(onMenuCloseCalled, false);
         expect(find.byKey(menuKey), findsOneWidget);
@@ -2705,6 +2708,56 @@ void main() {
         expect(log, [if (innerReports) 'inner selected Leaf' else 'outer selected Leaf']);
         expect(outer.isOpen, isFalse);
         expect(inner.isOpen, isFalse);
+      });
+    }
+
+    for (final submenu in [false, true]) {
+      testWidgets('a keep-open item follows the outer menu handler (submenu: $submenu)', (tester) async {
+        const item = PureMenuItem<String>(value: 'leaf', closeOnActivate: false, child: Text('Leaf'));
+        final outer = MenuController();
+        final inner = MenuController();
+        final selections = <String>[];
+        late StateSetter rebuild;
+        var handled = true;
+        await tester.pumpMaterialWidget(
+          Center(
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                rebuild = setState;
+                return PureMenu<String>(
+                  controller: outer,
+                  onSelected: handled ? selections.add : null,
+                  child: const Text('Open'),
+                  overlayBuilder: (context, info) => submenu
+                      ? PureMenuSubmenu<String>(overlayBuilder: (context, info) => item, child: const Text('Inner'))
+                      : PureMenu<String>(
+                          controller: inner,
+                          overlayBuilder: (context, info) => item,
+                          child: const Text('Inner'),
+                        ),
+                );
+              },
+            ),
+          ),
+        );
+        outer.open();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Inner'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Leaf'));
+        await tester.pumpAndSettle();
+        expect(selections, ['leaf']);
+
+        // Losing the handler mid-press disables the item without a selection.
+        final gesture = await tester.startGesture(tester.getCenter(find.text('Leaf')));
+        await tester.pump(kPressTimeout);
+        rebuild(() => handled = false);
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(selections, ['leaf']);
+        final button = find.ancestor(of: find.text('Leaf'), matching: find.byType(PureButton)).first;
+        expect(tester.widget<PureButton>(button).enabled, isFalse);
       });
     }
 

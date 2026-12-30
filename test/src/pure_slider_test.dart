@@ -15,9 +15,9 @@ void main() {
     ValueChanged<List<double>>? onChanged,
     ValueChanged<List<double>>? onChangeStart,
     ValueChanged<List<double>>? onChangeEnd,
-    ValueChanged<bool>? onDragChange,
-    ValueChanged<bool>? onHoverChange,
-    ValueChanged<bool>? onFocusChange,
+    ValueChanged<bool>? onDragChanged,
+    ValueChanged<bool>? onHoverChanged,
+    ValueChanged<bool>? onFocusChanged,
     double min = 0,
     double max = 100,
     double step = 1,
@@ -65,9 +65,9 @@ void main() {
                       },
                 onChangeStart: onChangeStart,
                 onChangeEnd: onChangeEnd,
-                onDragChange: onDragChange,
-                onHoverChange: onHoverChange,
-                onFocusChange: onFocusChange,
+                onDragChanged: onDragChanged,
+                onHoverChanged: onHoverChanged,
+                onFocusChanged: onFocusChanged,
                 builder: (context, state, child) {
                   onBuild?.call(state);
 
@@ -310,7 +310,7 @@ void main() {
           onChanged: (_) {},
           onChangeStart: starts.add,
           onChangeEnd: ends.add,
-          onDragChange: dragStates.add,
+          onDragChanged: dragStates.add,
         ),
       );
 
@@ -335,7 +335,7 @@ void main() {
       final ends = <List<double>>[];
       final dragStates = <bool>[];
       await tester.pumpWidget(
-        harness(values: const [20, 80], onChanged: (_) {}, onChangeEnd: ends.add, onDragChange: dragStates.add),
+        harness(values: const [20, 80], onChanged: (_) {}, onChangeEnd: ends.add, onDragChanged: dragStates.add),
       );
 
       final gesture = await tester.startGesture(pointAt(tester, 0.2));
@@ -662,7 +662,12 @@ void main() {
       addTearDown(first.dispose);
       addTearDown(second.dispose);
       await tester.pumpWidget(
-        harness(values: const [20, 80], focusNodes: [first, second], onChanged: (_) {}, onFocusChange: focusStates.add),
+        harness(
+          values: const [20, 80],
+          focusNodes: [first, second],
+          onChanged: (_) {},
+          onFocusChanged: focusStates.add,
+        ),
       );
 
       first.requestFocus();
@@ -695,7 +700,7 @@ void main() {
   group('interaction states', () {
     testWidgets('hover callback reflects enabled state', (tester) async {
       final hovers = <bool>[];
-      await tester.pumpWidget(harness(values: const [50], onChanged: (_) {}, onHoverChange: hovers.add));
+      await tester.pumpWidget(harness(values: const [50], onChanged: (_) {}, onHoverChanged: hovers.add));
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer();

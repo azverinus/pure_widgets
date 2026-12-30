@@ -569,6 +569,7 @@ void main() {
               children: [
                 PureMenuItem(value: 'enabled', child: Text('Enabled Item')),
                 PureMenuItem(value: 'disabled', enabled: false, child: Text('Disabled Item')),
+                PureMenuItem(value: 'inert', closeOnActivate: false, child: Text('No action')),
               ],
             ),
           ),
@@ -585,6 +586,10 @@ void main() {
       final disabledData = tester.getSemantics(find.text('Disabled Item')).getSemanticsData();
       expect(disabledData.flagsCollection.isEnabled, Tristate.isFalse);
       expect(disabledData.hasAction(SemanticsAction.tap), isFalse);
+
+      final inert = tester.getSemantics(find.text('No action')).getSemanticsData();
+      expect(inert.flagsCollection.isEnabled, Tristate.isFalse);
+      expect(inert.hasAction(SemanticsAction.tap), isFalse);
 
       handle.dispose();
     });

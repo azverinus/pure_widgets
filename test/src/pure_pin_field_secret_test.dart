@@ -32,6 +32,7 @@ Widget _pin(
   bool otp = false,
   int length = 6,
   TextEditingController? controller,
+  String? initialValue,
   FocusNode? focusNode,
   bool enabled = true,
   bool showSystemKeyboard = true,
@@ -75,6 +76,7 @@ Widget _pin(
 
   return otp
       ? PurePinField.otp(
+          initialValue: initialValue,
           length: length,
           controller: controller,
           focusNode: focusNode,
@@ -87,6 +89,7 @@ Widget _pin(
           slotBuilder: slotBuilder,
         )
       : PurePinField(
+          initialValue: initialValue,
           length: length,
           controller: controller,
           focusNode: focusNode,
@@ -145,6 +148,22 @@ void _expectSecretPresentation(_Seen seen, {required int filled}) {
 }
 
 void main() {
+  for (final otp in [false, true]) {
+    test('rejects two text sources without exposing the initial value (otp: $otp)', () {
+      final controller = TextEditingController(text: 'not digits');
+      addTearDown(controller.dispose);
+      expect(
+        () => _pin(_Seen(), otp: otp, controller: controller, initialValue: _sentinel),
+        throwsA(isA<ArgumentError>().having((error) => error.toString(), 'message', isNot(contains(_sentinel)))),
+      );
+      expect(controller.text, 'not digits');
+    });
+
+    test('rejects an empty slot range (otp: $otp)', () {
+      expect(() => _pin(_Seen(), otp: otp, length: 0), throwsArgumentError);
+    });
+  }
+
   group('PurePinField secret', () {
     for (final switchAfterChange in [false, true]) {
       testWidgets('switching to OTP drops pending PIN callbacks (changed: $switchAfterChange)', (tester) async {

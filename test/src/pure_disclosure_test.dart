@@ -278,7 +278,7 @@ void main() {
       await tester.pumpMaterialWidget(
         PureDisclosure(
           autofocus: true,
-          onPressChange: changes.add,
+          onPressChanged: changes.add,
           builder: (_, value, _) {
             state = value;
             return const Text('Trigger');
@@ -307,7 +307,7 @@ void main() {
         await tester.pumpMaterialWidget(
           PureDisclosure(
             autofocus: true,
-            onPressChange: presses.add,
+            onPressChanged: presses.add,
             onExpandedChanged: requests.add,
             builder: (_, value, _) {
               state = value;
@@ -347,7 +347,7 @@ void main() {
               ? PureDisclosure(
                   autofocus: true,
                   onExpandedChanged: (_) => setState(() => show = false),
-                  onPressChange: (pressed) => setState(() => presses.add(pressed)),
+                  onPressChanged: (pressed) => setState(() => presses.add(pressed)),
                   panel: const Text('Panel'),
                   child: const Text('Trigger'),
                 )
@@ -381,7 +381,7 @@ void main() {
                 enabled: removeCallback || interactive,
                 expanded: false,
                 onExpandedChanged: !removeCallback || interactive ? requests.add : null,
-                onPressChange: (pressed) => setState(() => presses.add(pressed)),
+                onPressChanged: (pressed) => setState(() => presses.add(pressed)),
                 builder: (_, value, _) {
                   state = value;
                   return const Text('Trigger');
@@ -424,7 +424,7 @@ void main() {
               autofocus: true,
               expanded: false,
               onExpandedChanged: callback,
-              onPressChange: (pressed) => setState(() => presses.add(pressed)),
+              onPressChanged: (pressed) => setState(() => presses.add(pressed)),
               builder: (_, value, _) {
                 state = value;
                 return const Text('Trigger');

@@ -6,10 +6,10 @@ import 'package:pure_widgets/src/state/state_mixins.dart';
 /// widgets call [WidgetStatesMixin.releasePressWhenDisabled] from
 /// `didUpdateWidget`.
 class _Control extends StatefulWidget {
-  const _Control({required this.enabled, this.onPressChange});
+  const _Control({required this.enabled, this.onPressChanged});
 
   final bool enabled;
-  final ValueChanged<bool>? onPressChange;
+  final ValueChanged<bool>? onPressChanged;
 
   @override
   State<_Control> createState() => _ControlState();
@@ -18,10 +18,10 @@ class _Control extends StatefulWidget {
 class _ControlState extends State<_Control> with WidgetStatesMixin<_Control> {
   final List<bool> pressedSeenByBuild = [];
 
-  void press() => updatePressState(true, widget.onPressChange);
+  void press() => updatePressState(true, widget.onPressChanged);
 
   void release(bool Function() disabled) =>
-      releasePressWhenDisabled(disabled: disabled, onPressChange: widget.onPressChange);
+      releasePressWhenDisabled(disabled: disabled, onPressChanged: widget.onPressChanged);
 
   @override
   void initializeWidgetStates() => updateDisabledState(!widget.enabled);
@@ -29,7 +29,7 @@ class _ControlState extends State<_Control> with WidgetStatesMixin<_Control> {
   @override
   void didUpdateWidget(_Control oldWidget) {
     super.didUpdateWidget(oldWidget);
-    releasePressWhenDisabled(disabled: () => !widget.enabled, onPressChange: widget.onPressChange);
+    releasePressWhenDisabled(disabled: () => !widget.enabled, onPressChanged: widget.onPressChanged);
   }
 
   @override
@@ -60,7 +60,7 @@ class _ParentState extends State<_Parent> {
     children: [
       _Control(
         enabled: widget.enabled,
-        onPressChange: (pressed) {
+        onPressChanged: (pressed) {
           widget.log.add(pressed);
           setState(() => _pressed = pressed);
         },
@@ -119,7 +119,7 @@ void main() {
 
     testWidgets('still notifies when the control is enabled again before the frame', (tester) async {
       final log = <bool>[];
-      await tester.pumpWidget(_Control(enabled: true, onPressChange: log.add));
+      await tester.pumpWidget(_Control(enabled: true, onPressChanged: log.add));
       _control(tester).press();
       await tester.pump();
 
@@ -134,7 +134,7 @@ void main() {
 
     testWidgets('skips the notification when the control is pressed again before the frame', (tester) async {
       final log = <bool>[];
-      await tester.pumpWidget(_Control(enabled: true, onPressChange: log.add));
+      await tester.pumpWidget(_Control(enabled: true, onPressChanged: log.add));
       _control(tester).press();
       await tester.pump();
 
@@ -148,7 +148,7 @@ void main() {
 
     testWidgets('skips the notification when the control unmounts before the frame', (tester) async {
       final log = <bool>[];
-      await tester.pumpWidget(_Control(enabled: true, onPressChange: log.add));
+      await tester.pumpWidget(_Control(enabled: true, onPressChanged: log.add));
       _control(tester).press();
       await tester.pump();
 

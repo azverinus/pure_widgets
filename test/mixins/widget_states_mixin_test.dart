@@ -9,18 +9,18 @@ class TestWidgetWithStatesMixin extends StatefulWidget {
   const TestWidgetWithStatesMixin({
     super.key,
     this.initialStates = const {},
-    this.onHoverChange,
-    this.onFocusChange,
-    this.onPressChange,
-    this.onSelectedChange,
+    this.onHoverChanged,
+    this.onFocusChanged,
+    this.onPressChanged,
+    this.onSelectedChanged,
     this.isDisabled = false,
   });
 
   final Set<WidgetState> initialStates;
-  final ValueChanged<bool>? onHoverChange;
-  final ValueChanged<bool>? onFocusChange;
-  final ValueChanged<bool>? onPressChange;
-  final ValueChanged<bool>? onSelectedChange;
+  final ValueChanged<bool>? onHoverChanged;
+  final ValueChanged<bool>? onFocusChanged;
+  final ValueChanged<bool>? onPressChanged;
+  final ValueChanged<bool>? onSelectedChanged;
   final bool isDisabled;
 
   @override
@@ -41,19 +41,19 @@ class _TestWidgetWithStatesMixinState extends State<TestWidgetWithStatesMixin>
   }
 
   void simulateHover(bool hovered) {
-    updateHoverState(hovered, widget.onHoverChange);
+    updateHoverState(hovered, widget.onHoverChanged);
   }
 
   void simulateFocus(bool focused) {
-    updateFocusState(focused, widget.onFocusChange);
+    updateFocusState(focused, widget.onFocusChanged);
   }
 
   void simulatePress(bool pressed) {
-    updatePressState(pressed, widget.onPressChange);
+    updatePressState(pressed, widget.onPressChanged);
   }
 
   void simulateSelected(bool selected) {
-    updateSelectedState(selected, widget.onSelectedChange);
+    updateSelectedState(selected, widget.onSelectedChanged);
   }
 
   // Public wrapper methods for protected state-modifying methods
@@ -227,7 +227,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: TestWidgetWithStatesMixin(
-              onHoverChange: (hovered) {
+              onHoverChanged: (hovered) {
                 lastHoverValue = hovered;
                 callbackCount++;
               },
@@ -264,7 +264,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: TestWidgetWithStatesMixin(
-              onFocusChange: (focused) {
+              onFocusChanged: (focused) {
                 lastFocusValue = focused;
                 callbackCount++;
               },
@@ -301,7 +301,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: TestWidgetWithStatesMixin(
-              onPressChange: (pressed) {
+              onPressChanged: (pressed) {
                 lastPressValue = pressed;
                 callbackCount++;
               },
@@ -338,7 +338,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: TestWidgetWithStatesMixin(
-              onSelectedChange: (selected) {
+              onSelectedChanged: (selected) {
                 lastSelectedValue = selected;
                 callbackCount++;
               },
@@ -492,7 +492,7 @@ void main() {
     testWidgets('updateState when widget is unmounted', (tester) async {
       late _TestWidgetWithStatesMixinState state;
 
-      await tester.pumpWidget(MaterialApp(home: TestWidgetWithStatesMixin(onHoverChange: (hovered) {})));
+      await tester.pumpWidget(MaterialApp(home: TestWidgetWithStatesMixin(onHoverChanged: (hovered) {})));
 
       state = tester.state<_TestWidgetWithStatesMixinState>(find.byType(TestWidgetWithStatesMixin));
 
@@ -520,7 +520,7 @@ void main() {
         textDirection: TextDirection.ltr,
         child: _ReleaseOnDispose(
           onDispose: () => removed.simulatePress(false),
-          child: TestWidgetWithStatesMixin(key: host, onPressChange: presses.add),
+          child: TestWidgetWithStatesMixin(key: host, onPressChanged: presses.add),
         ),
       ),
     );

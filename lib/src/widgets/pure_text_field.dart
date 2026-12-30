@@ -119,7 +119,7 @@ class PureTextField extends StatefulWidget {
     this.selectionControls,
     this.onTap, // prefer this name for a field tap
     this.onTapAlwaysCalled = false,
-    this.onTapChange,
+    this.onTapChanged,
     this.onTapOutside,
     this.scrollController,
     this.scrollPhysics,
@@ -134,9 +134,9 @@ class PureTextField extends StatefulWidget {
     this.canRequestFocus = true,
     this.spellCheckConfiguration,
     this.magnifierConfiguration,
-    this.onHoverChange,
-    this.onFocusChange,
-    this.onPressChange,
+    this.onHoverChanged,
+    this.onFocusChanged,
+    this.onPressChanged,
     this.style,
     this.ignorePointers,
     this.semanticLabel,
@@ -346,7 +346,7 @@ class PureTextField extends StatefulWidget {
   final bool onTapAlwaysCalled;
 
   /// Called when the field's pressed state changes.
-  final ValueChanged<bool>? onTapChange;
+  final ValueChanged<bool>? onTapChanged;
 
   /// Called for a pointer-down event outside the field's tap region.
   final TapRegionCallback? onTapOutside;
@@ -355,10 +355,10 @@ class PureTextField extends StatefulWidget {
   final TapRegionUpCallback? onTapUpOutside;
 
   /// Called when the pointer enters or leaves the field.
-  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onHoverChanged;
 
   /// Called when the field's aggregate pressed state changes.
-  final ValueChanged<bool>? onPressChange;
+  final ValueChanged<bool>? onPressChanged;
 
   /// Hints that identify the field for platform autofill services.
   final Iterable<String>? autofillHints;
@@ -370,7 +370,7 @@ class PureTextField extends StatefulWidget {
   final bool canRequestFocus;
 
   /// Called when focus changes.
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
 
   /// The identifier used to save and restore the field's internal state.
   final String? restorationId;
@@ -443,7 +443,7 @@ class _PureTextFieldState extends State<PureTextField>
   FocusNode? get widgetProvidedNode => widget.focusNode;
 
   @override
-  ValueChanged<bool>? get onFocusChange => _handleFocusChange;
+  ValueChanged<bool>? get onFocusChanged => _handleFocusChange;
 
   @override
   void initState() {
@@ -502,7 +502,7 @@ class _PureTextFieldState extends State<PureTextField>
   }
 
   void _handleFocusChange(bool focused) {
-    updateFocusState(focused, widget.onFocusChange);
+    updateFocusState(focused, widget.onFocusChanged);
   }
 
   var _pressEpoch = 0;
@@ -513,8 +513,8 @@ class _PureTextFieldState extends State<PureTextField>
     }
     _pressEpoch++;
     updatePressState(pressed, (value) {
-      widget.onTapChange?.call(value);
-      widget.onPressChange?.call(value);
+      widget.onTapChanged?.call(value);
+      widget.onPressChanged?.call(value);
     });
   }
 
@@ -525,8 +525,8 @@ class _PureTextFieldState extends State<PureTextField>
     final epoch = ++_pressEpoch;
     updatePressState(false, null);
 
-    final tapCallback = widget.onTapChange;
-    final pressCallback = widget.onPressChange;
+    final tapCallback = widget.onTapChanged;
+    final pressCallback = widget.onPressChanged;
     if (tapCallback == null && pressCallback == null) {
       return;
     }
@@ -547,11 +547,11 @@ class _PureTextFieldState extends State<PureTextField>
       return;
     }
     final epoch = _pressEpoch;
-    final tapCallback = widget.onTapChange;
-    final pressCallback = widget.onPressChange;
+    final tapCallback = widget.onTapChanged;
+    final pressCallback = widget.onPressChanged;
     releasePressWhenDisabled(
       disabled: () => !_handlesPointerGestures,
-      onPressChange: tapCallback == null && pressCallback == null
+      onPressChanged: tapCallback == null && pressCallback == null
           ? null
           : (pressed) {
               if (_pressEpoch == epoch) {
@@ -641,7 +641,7 @@ class _PureTextFieldState extends State<PureTextField>
   void _reportHoverChange(bool hovered) {
     if (mounted && _reportedHover != hovered) {
       _reportedHover = hovered;
-      widget.onHoverChange?.call(hovered);
+      widget.onHoverChanged?.call(hovered);
     }
   }
 

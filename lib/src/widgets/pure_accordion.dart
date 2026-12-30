@@ -464,9 +464,9 @@ class PureAccordion<T> extends StatefulWidget {
     this.enableFeedback = true,
     this.autofocus = false,
     this.focusNode,
-    this.onFocusChange,
-    this.onHoverChange,
-    this.onPressChange,
+    this.onFocusChanged,
+    this.onHoverChanged,
+    this.onPressChanged,
     this.semanticLabel,
     this.excludeSemantics = false,
   });
@@ -496,13 +496,13 @@ class PureAccordion<T> extends StatefulWidget {
   final T value;
 
   /// Called when the header's focus state changes.
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
 
   /// Called when the header's hover state changes.
-  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onHoverChanged;
 
   /// Called when the header's pressed state changes.
-  final ValueChanged<bool>? onPressChange;
+  final ValueChanged<bool>? onPressChanged;
 
   /// The accessible name that replaces the header content's semantics.
   ///
@@ -556,7 +556,7 @@ class _PureAccordionState<T> extends State<PureAccordion<T>> with WidgetStatesMi
   @override
   void didUpdateWidget(covariant PureAccordion<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    releasePressWhenDisabled(disabled: () => !widget.enabled, onPressChange: widget.onPressChange);
+    releasePressWhenDisabled(disabled: () => !widget.enabled, onPressChanged: widget.onPressChanged);
   }
 
   @override
@@ -605,10 +605,10 @@ class _PureAccordionState<T> extends State<PureAccordion<T>> with WidgetStatesMi
         final label = widget.semanticLabel;
         final hasReplacementLabel = label?.trim().isNotEmpty ?? false;
         final triggerContent = GestureDetector(
-          onTapDown: widget.enabled ? (_) => updatePressState(true, widget.onPressChange) : null,
-          onTapUp: widget.enabled ? (_) => updatePressState(false, widget.onPressChange) : null,
+          onTapDown: widget.enabled ? (_) => updatePressState(true, widget.onPressChanged) : null,
+          onTapUp: widget.enabled ? (_) => updatePressState(false, widget.onPressChanged) : null,
           onTap: widget.enabled ? onTap : null,
-          onTapCancel: widget.enabled ? () => updatePressState(false, widget.onPressChange) : null,
+          onTapCancel: widget.enabled ? () => updatePressState(false, widget.onPressChanged) : null,
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
           child: ExcludeSemantics(excluding: hasReplacementLabel, child: trigger),
@@ -617,8 +617,8 @@ class _PureAccordionState<T> extends State<PureAccordion<T>> with WidgetStatesMi
         final focusableTrigger = PureFocusableDetector(
           enabled: widget.enabled,
           autofocus: widget.autofocus,
-          onFocusChange: (focused) => updateFocusState(focused, widget.onFocusChange),
-          onHoverChange: (hovered) => updateHoverState(hovered, widget.onHoverChange),
+          onFocusChanged: (focused) => updateFocusState(focused, widget.onFocusChanged),
+          onHoverChanged: (hovered) => updateHoverState(hovered, widget.onHoverChanged),
           focusNode: _triggerFocusNode,
           mouseCursor: widget.enabled ? widget.mouseCursor : SystemMouseCursors.basic,
           shortcuts: PureIntentActions.accordion.shortcuts,

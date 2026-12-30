@@ -21,7 +21,7 @@ void main() {
           MaterialApp(
             home: PureFocusableDetector(
               autofocus: true,
-              onFocusChange: (focused) => focusChanged = focused,
+              onFocusChanged: (focused) => focusChanged = focused,
               child: const SizedBox(width: 100, height: 100),
             ),
           ),
@@ -40,7 +40,7 @@ void main() {
           MaterialApp(
             home: PureFocusableDetector(
               focusNode: focusNode,
-              onFocusChange: (focused) => focusChanged = focused,
+              onFocusChanged: (focused) => focusChanged = focused,
               child: const SizedBox(width: 100, height: 100),
             ),
           ),
@@ -110,7 +110,7 @@ void main() {
           MaterialApp(
             home: Center(
               child: PureFocusableDetector(
-                onHoverChange: (hovered) => hoverState = hovered,
+                onHoverChanged: (hovered) => hoverState = hovered,
                 child: Container(width: 100, height: 100, color: Colors.red),
               ),
             ),
@@ -140,7 +140,7 @@ void main() {
             home: Center(
               child: PureFocusableDetector(
                 enabled: false,
-                onHoverChange: (hovered) => hoverState = hovered,
+                onHoverChanged: (hovered) => hoverState = hovered,
                 child: Container(width: 100, height: 100, color: Colors.red),
               ),
             ),
@@ -161,7 +161,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: PureFocusableDetector(
-              onHoverChange: (_) {},
+              onHoverChanged: (_) {},
               mouseCursor: SystemMouseCursors.click,
               child: const SizedBox(width: 100, height: 100),
             ),
@@ -267,13 +267,13 @@ void main() {
     });
 
     group('State transitions', () {
-      testWidgets('calls onEnableChange when enabled state changes', (tester) async {
+      testWidgets('calls onEnabledChanged when enabled state changes', (tester) async {
         bool? lastEnabledState;
 
         Widget buildWidget(bool enabled) => MaterialApp(
           home: PureFocusableDetector(
             enabled: enabled,
-            onEnableChange: (enabled) => lastEnabledState = enabled,
+            onEnabledChanged: (enabled) => lastEnabledState = enabled,
             child: const SizedBox(width: 100, height: 100),
           ),
         );
@@ -309,8 +309,8 @@ void main() {
     });
 
     group('Widget composition', () {
-      testWidgets('the MouseRegion is inert without onHoverChange or a cursor', (tester) async {
-        // Without onHoverChange
+      testWidgets('the MouseRegion is inert without onHoverChanged or a cursor', (tester) async {
+        // Without onHoverChanged
         await tester.pumpWidget(
           const MaterialApp(home: PureFocusableDetector(child: SizedBox(width: 100, height: 100))),
         );
@@ -330,10 +330,10 @@ void main() {
         expect(inert.onEnter, isNull);
         expect(inert.onExit, isNull);
 
-        // With onHoverChange
+        // With onHoverChanged
         await tester.pumpWidget(
           MaterialApp(
-            home: PureFocusableDetector(onHoverChange: (_) {}, child: const SizedBox(width: 100, height: 100)),
+            home: PureFocusableDetector(onHoverChanged: (_) {}, child: const SizedBox(width: 100, height: 100)),
           ),
         );
 
@@ -353,7 +353,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: PureFocusableDetector(
-              onHoverChange: (_) {},
+              onHoverChanged: (_) {},
               shortcuts: {LogicalKeySet(LogicalKeyboardKey.enter): testIntent},
               actions: {TestIntent: CallbackAction<TestIntent>(onInvoke: (_) => null)},
               child: const SizedBox(width: 100, height: 100),
@@ -395,7 +395,7 @@ void main() {
             enabled: enabled,
             shortcuts: const {SingleActivator(LogicalKeyboardKey.enter): ActivateIntent()},
             actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => null)},
-            onHoverChange: (_) {},
+            onHoverChanged: (_) {},
             child: _InitCounter(onInit: () => inits++),
           ),
         );
@@ -478,7 +478,7 @@ void main() {
         child: Center(
           child: PureFocusableDetector(
             enabled: enabled,
-            onHoverChange: log.add,
+            onHoverChanged: log.add,
             child: const SizedBox(width: 100, height: 100),
           ),
         ),
@@ -501,7 +501,7 @@ void main() {
   });
 
   group('PureFocusableDetector after review', () {
-    testWidgets('onEnableChange may call setState', (tester) async {
+    testWidgets('onEnabledChanged may call setState', (tester) async {
       var enabled = true;
       var seen = <bool>[];
       late StateSetter setOuter;
@@ -513,7 +513,7 @@ void main() {
               setOuter = setState;
               return PureFocusableDetector(
                 enabled: enabled,
-                onEnableChange: (value) => setState(() => seen = [...seen, value]),
+                onEnabledChanged: (value) => setState(() => seen = [...seen, value]),
                 child: const SizedBox(width: 10, height: 10),
               );
             },

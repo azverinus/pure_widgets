@@ -381,7 +381,7 @@ void main() {
                 child: PureRadio<String>(
                   value: 'a',
                   focusNode: focusNode,
-                  onFocusChange: focusChanges.add,
+                  onFocusChanged: focusChanges.add,
                   semanticLabel: optionLabel,
                   child: const Text('Visible A'),
                 ),

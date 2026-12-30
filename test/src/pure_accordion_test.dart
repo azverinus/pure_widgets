@@ -590,7 +590,7 @@ void main() {
             return PureAccordion<String>(
               value: 'item',
               enabled: enabled,
-              onPressChange: (pressed) {
+              onPressChanged: (pressed) {
                 setState(() => pressChanges.add(pressed));
               },
               builder: (_, value) {
@@ -634,7 +634,7 @@ void main() {
               PureAccordion<String>(
                 value: 'item1',
                 builder: (_, itemState) => const Text('Trigger 1'),
-                onFocusChange: (focused) => focusState = focused,
+                onFocusChanged: (focused) => focusState = focused,
                 autofocus: autofocus,
                 focusNode: focusNode,
                 child: const Text('Content 1'),
@@ -647,7 +647,7 @@ void main() {
       focusState = false;
     });
 
-    testWidgets('onFocusChange callback is triggered when focused', (tester) async {
+    testWidgets('onFocusChanged callback is triggered when focused', (tester) async {
       final focusNode = FocusNode();
       await tester.pumpMaterialWidget(buildFocusableAccordion(focusNode: focusNode, autofocus: false));
 
@@ -670,7 +670,7 @@ void main() {
               PureAccordion<String>(
                 value: 'item1',
                 builder: (_, itemState) => const Text('Trigger 1'),
-                onFocusChange: (focused) => focusState = focused,
+                onFocusChanged: (focused) => focusState = focused,
                 autofocus: true,
                 child: const Text('Content 1'),
               ),

@@ -309,7 +309,7 @@ void main() {
           buildApp(
             PureDisclosure(
               focusNode: focusNode,
-              onFocusChange: focusChanges.add,
+              onFocusChanged: focusChanges.add,
               semanticLabel: 'Accessible details',
               panel: const Text('Panel'),
               child: const Text('Visible details'),

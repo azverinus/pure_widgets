@@ -228,9 +228,9 @@ class PureSlider extends StatefulWidget {
     this.onChanged,
     this.onChangeStart,
     this.onChangeEnd,
-    this.onHoverChange,
-    this.onDragChange,
-    this.onFocusChange,
+    this.onHoverChanged,
+    this.onDragChanged,
+    this.onFocusChanged,
     this.enabled = true,
     this.mouseCursor = SystemMouseCursors.click,
     this.enableFeedback = true,
@@ -326,15 +326,15 @@ class PureSlider extends StatefulWidget {
   final ValueChanged<List<double>>? onChangeEnd;
 
   /// Called when pointer hover changes.
-  final ValueChanged<bool>? onHoverChange;
+  final ValueChanged<bool>? onHoverChanged;
 
   /// Called when pointer-drag state changes.
   ///
   /// The callback supplied at the start receives both notifications.
-  final ValueChanged<bool>? onDragChange;
+  final ValueChanged<bool>? onDragChanged;
 
   /// Called when aggregate thumb focus changes.
-  final ValueChanged<bool>? onFocusChange;
+  final ValueChanged<bool>? onFocusChanged;
 
   /// Whether user interaction is enabled.
   final bool enabled;
@@ -566,7 +566,7 @@ class _PureSliderState extends State<PureSlider> with WidgetStatesMixin<PureSlid
       // without reporting a transient blur while the replacement attaches.
       FocusManager.instance.applyFocusChangesIfNeeded();
       if (mounted && _focusedThumbIndices.isEmpty && isFocused) {
-        updateFocusState(false, widget.onFocusChange);
+        updateFocusState(false, widget.onFocusChanged);
       }
     });
   }
@@ -766,7 +766,7 @@ class _PureSliderState extends State<PureSlider> with WidgetStatesMixin<PureSlid
     _activeThumbIndex = thumbIndex;
     _pointerStartPosition = globalPosition;
     _pointerStartValues = startValues;
-    _pointerDragCallback = widget.onDragChange;
+    _pointerDragCallback = widget.onDragChanged;
     _pointerEndCallback = widget.onChangeEnd;
     updateState(WidgetState.pressed, true);
     _pointerDragCallback?.call(true);
@@ -820,10 +820,10 @@ class _PureSliderState extends State<PureSlider> with WidgetStatesMixin<PureSlid
 
   VoidCallback _pointerCompletion() {
     final result = _lastRequestedValues ?? _pointerStartValues!;
-    final onDragChange = _pointerDragCallback;
+    final onDragChanged = _pointerDragCallback;
     final onChangeEnd = _pointerEndCallback;
     return () {
-      onDragChange?.call(false);
+      onDragChanged?.call(false);
       onChangeEnd?.call(result);
     };
   }
@@ -897,7 +897,7 @@ class _PureSliderState extends State<PureSlider> with WidgetStatesMixin<PureSlid
       _focusedThumbIndices.add(index);
       _focusedThumbIndex = index;
       if (!isFocused) {
-        updateFocusState(true, widget.onFocusChange);
+        updateFocusState(true, widget.onFocusChanged);
       } else if (mounted) {
         setState(() {});
       }
@@ -926,7 +926,7 @@ class _PureSliderState extends State<PureSlider> with WidgetStatesMixin<PureSlid
         return;
       }
       if (isFocused) {
-        updateFocusState(false, widget.onFocusChange);
+        updateFocusState(false, widget.onFocusChanged);
       }
     });
   }
@@ -1113,8 +1113,8 @@ class _PureSliderState extends State<PureSlider> with WidgetStatesMixin<PureSlid
 
     return MouseRegion(
       cursor: _cursor,
-      onEnter: _isEnabled ? (_) => updateHoverState(true, widget.onHoverChange) : null,
-      onExit: _isEnabled ? (_) => updateHoverState(false, widget.onHoverChange) : null,
+      onEnter: _isEnabled ? (_) => updateHoverState(true, widget.onHoverChanged) : null,
+      onExit: _isEnabled ? (_) => updateHoverState(false, widget.onHoverChanged) : null,
       child: ExcludeSemantics(
         excluding: widget.excludeSemantics,
         child: _PureSliderTrackScope(trackKey: _trackKey, onGeometryChange: _invalidateThumbGeometry, child: result),

@@ -83,9 +83,9 @@ void main() {
           onChanged: (_) {},
           enabled: false,
           focusNode: focusNode,
-          onFocusChange: (focused) => isFocused = focused,
-          onHoverChange: (hovered) => isHovered = hovered,
-          onPressChange: (pressed) => isPressed = pressed,
+          onFocusChanged: (focused) => isFocused = focused,
+          onHoverChanged: (hovered) => isHovered = hovered,
+          onPressChanged: (pressed) => isPressed = pressed,
           child: const Text('Checkbox Label'),
         ),
       );
@@ -115,7 +115,7 @@ void main() {
       expect(isFocused, false);
     });
 
-    testWidgets('calls onHoverChange when hovered', (tester) async {
+    testWidgets('calls onHoverChanged when hovered', (tester) async {
       final textKey = GlobalKey();
 
       bool isHovered = false;
@@ -124,7 +124,7 @@ void main() {
           padding: const EdgeInsets.all(1),
           child: PureCheckbox(
             onChanged: (_) {},
-            onHoverChange: (hovered) => isHovered = hovered,
+            onHoverChanged: (hovered) => isHovered = hovered,
             child: Text('Checkbox Label', key: textKey),
           ),
         ),
@@ -140,12 +140,12 @@ void main() {
       expect(isHovered, isFalse);
     });
 
-    testWidgets('calls onPressChange on tap down/up', (tester) async {
+    testWidgets('calls onPressChanged on tap down/up', (tester) async {
       bool isPressed = false;
       await tester.pumpMaterialWidget(
         PureCheckbox(
           onChanged: (_) {},
-          onPressChange: (pressed) => isPressed = pressed,
+          onPressChanged: (pressed) => isPressed = pressed,
           child: const Text('Checkbox Label'),
         ),
       );
@@ -159,7 +159,7 @@ void main() {
       expect(isPressed, false);
     });
 
-    testWidgets('calls onPressChange on tap cancel when gesture leaves and releases', (tester) async {
+    testWidgets('calls onPressChanged on tap cancel when gesture leaves and releases', (tester) async {
       bool? lastPressedState;
       final key = UniqueKey();
 
@@ -167,7 +167,7 @@ void main() {
         PureCheckbox(
           key: key,
           onChanged: (_) {},
-          onPressChange: (pressed) => lastPressedState = pressed,
+          onPressChanged: (pressed) => lastPressedState = pressed,
           child: const Text('Checkbox Label'),
         ),
       );
@@ -187,7 +187,7 @@ void main() {
       expect(lastPressedState, false);
     }, timeout: const Timeout(Duration(seconds: 15)));
 
-    testWidgets('calls onFocusChange when focused/unfocused', (tester) async {
+    testWidgets('calls onFocusChanged when focused/unfocused', (tester) async {
       bool isFocused = false;
       final focusNode = FocusNode();
       addTearDown(focusNode.dispose);
@@ -196,7 +196,7 @@ void main() {
         PureCheckbox(
           onChanged: (_) {},
           focusNode: focusNode,
-          onFocusChange: (focused) => isFocused = focused,
+          onFocusChanged: (focused) => isFocused = focused,
           child: const Text('Checkbox Label'),
         ),
       );
@@ -217,7 +217,7 @@ void main() {
             PureCheckbox(
               onChanged: (_) {},
               focusNode: focusNodeCheckbox,
-              onFocusChange: (focused) => isFocused = focused,
+              onFocusChanged: (focused) => isFocused = focused,
               child: const Text('Checkbox Label'),
             ),
             m.TextButton(onPressed: () {}, focusNode: focusNodeOther, child: const Text('Other Element')),
@@ -418,7 +418,7 @@ void main() {
     testWidgets('unmounting while pressed reports the release without errors', (tester) async {
       final pressChanges = <bool>[];
       await tester.pumpMaterialWidget(
-        PureCheckbox(onChanged: (_) {}, onPressChange: pressChanges.add, child: const Text('Box')),
+        PureCheckbox(onChanged: (_) {}, onPressChanged: pressChanges.add, child: const Text('Box')),
       );
 
       final gesture = await tester.startGesture(tester.getCenter(find.byType(PureCheckbox)));
@@ -441,7 +441,7 @@ void main() {
       addTearDown(second.dispose);
 
       Widget build(FocusNode node) =>
-          PureCheckbox(onChanged: (_) {}, focusNode: node, onFocusChange: focusChanges.add, child: const Text('Box'));
+          PureCheckbox(onChanged: (_) {}, focusNode: node, onFocusChanged: focusChanges.add, child: const Text('Box'));
 
       await tester.pumpMaterialWidget(build(first));
       await tester.pumpMaterialWidget(build(second));
@@ -565,7 +565,7 @@ void main() {
   });
 
   group('Becoming disabled while pressed', () {
-    // Pressed clears in the same build; onPressChange(false) waits for the
+    // Pressed clears in the same build; onPressChanged(false) waits for the
     // frame, so a callback may setState on a parent.
     Future<({StateSetter rebuild, List<bool> pressChanges, PureCheckboxState Function() state})> pumpPressable(
       WidgetTester tester, {
@@ -584,7 +584,7 @@ void main() {
             return PureCheckbox(
               enabled: enabled(),
               onChanged: onChanged(),
-              onPressChange: (pressed) => setState(() => pressChanges.add(pressed)),
+              onPressChanged: (pressed) => setState(() => pressChanges.add(pressed)),
               builder: (_, value, _) {
                 state = value;
 
@@ -656,7 +656,7 @@ void main() {
             return PureCheckbox(
               enabled: enabled,
               onChanged: (_) {},
-              onPressChange: pressChanges.add,
+              onPressChanged: pressChanges.add,
               builder: (_, state, _) {
                 builds.add((state.isPressed, state.isDisabled, List.of(pressChanges)));
 
@@ -709,7 +709,7 @@ void main() {
         key: key,
         enabled: enabled,
         onChanged: (_) {},
-        onPressChange: pressStates.add,
+        onPressChanged: pressStates.add,
         child: const SizedBox(width: 40, height: 40),
       );
 
@@ -845,7 +845,7 @@ void main() {
     );
 
     testWidgets(
-      'removing a pressed checkbox inside a scrollable does not call onPressChange while the tree is locked',
+      'removing a pressed checkbox inside a scrollable does not call onPressChanged while the tree is locked',
       (tester) async {
         var show = true;
         var pressed = false;
@@ -861,7 +861,7 @@ void main() {
                     if (show)
                       PureCheckbox(
                         onChanged: (_) {},
-                        onPressChange: (value) => setState(() => pressed = value),
+                        onPressChanged: (value) => setState(() => pressed = value),
                         child: const SizedBox(height: 50),
                       ),
                   ],
@@ -950,7 +950,7 @@ void main() {
           enabled: enabled,
           focusNode: node,
           onChanged: (_) {},
-          onFocusChange: focusChanges.add,
+          onFocusChanged: focusChanges.add,
           builder: (context, s, _) {
             state = s;
             return const SizedBox(width: 40, height: 40);
@@ -978,7 +978,7 @@ void main() {
         PureCheckbox(
           enabled: enabled,
           onChanged: (_) {},
-          onHoverChange: hovers.add,
+          onHoverChanged: hovers.add,
           builder: (context, s, _) {
             state = s;
             return const SizedBox(width: 40, height: 40);

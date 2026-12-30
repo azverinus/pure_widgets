@@ -13,7 +13,7 @@ class _DragHost extends StatefulWidget {
 
 class _DragHostState extends State<_DragHost> with WidgetStatesMixin<_DragHost> {
   // Public forwarders: the update* members are @protected on the mixin.
-  bool setDrag(bool value, ValueChanged<bool>? onDragChange) => updateDragState(value, onDragChange);
+  bool setDrag(bool value, ValueChanged<bool>? onDragChanged) => updateDragState(value, onDragChanged);
 
   bool setError(bool value) => updateErrorState(value);
 

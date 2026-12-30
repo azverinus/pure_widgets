@@ -125,7 +125,8 @@ class _PureMenuScope<T> extends OverlayScope<T> {
 /// An action item in a [PureMenu] panel.
 ///
 /// Activating it reports [value] to [PureMenu.onSelected] and, unless
-/// [closeOnActivate] is false, closes the whole menu.
+/// [closeOnActivate] is false, closes the whole menu. An item that stays
+/// open is disabled when neither this menu nor an ancestor handles selection.
 class PureMenuItem<T> extends OverlayItem<T, PureMenuItemState<T>> {
   /// Creates a menu item associated with [value].
   const PureMenuItem({
@@ -148,6 +149,7 @@ class PureMenuItem<T> extends OverlayItem<T, PureMenuItemState<T>> {
   @override
   Widget build(BuildContext context) {
     final menu = _PureMenuScope.of<T>(context, PureMenuItem<T>);
+    final effectiveEnabled = enabled && (closeOnActivate || menu.reportsSelection);
 
     void activate() {
       menu.onSelected(value);
@@ -157,8 +159,8 @@ class PureMenuItem<T> extends OverlayItem<T, PureMenuItemState<T>> {
     }
 
     return buildButton(
-      onPressed: enabled ? activate : null,
-      effectiveEnabled: enabled,
+      onPressed: effectiveEnabled ? activate : null,
+      effectiveEnabled: effectiveEnabled,
       semanticsRole: SemanticsRole.menuItem,
       mapStates: (states) => PureMenuItemState<T>(states: states, value: value),
     );

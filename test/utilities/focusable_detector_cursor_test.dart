@@ -5,9 +5,9 @@ import 'package:pure_widgets/src/state/focusable_detector.dart';
 import '../test_helpers.dart';
 
 void main() {
-  group('PureFocusableDetector mouseCursor without onHoverChange', () {
+  group('PureFocusableDetector mouseCursor without onHoverChanged', () {
     // Regression for the upstream naked_ui defect where the MouseRegion was
-    // gated on onHoverChange alone, so a custom cursor without a hover
+    // gated on onHoverChanged alone, so a custom cursor without a hover
     // callback was silently dropped.
     testWidgets('applies custom cursor when only mouseCursor is provided', (tester) async {
       const key = Key('detector');
@@ -31,7 +31,7 @@ void main() {
           key: key,
           enabled: false,
           mouseCursor: SystemMouseCursors.forbidden,
-          onHoverChange: (value) => hovered = value,
+          onHoverChanged: (value) => hovered = value,
           child: const SizedBox(width: 40, height: 40),
         ),
       );

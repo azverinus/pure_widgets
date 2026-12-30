@@ -7,6 +7,8 @@ widgets sit next to Flutter's own without name clashes. Utilities, positioning t
 as the foundation a design-system package builds on, and is derived in part from
 [naked_ui](https://github.com/btwld/remix/tree/main/packages/naked_ui).
 
+[Control callbacks and actions](doc/control-contracts.md) covers button composition, disabled state and callback migration.
+
 [Style a control from its state](doc/interaction-state.md) explains typed snapshots and read-only flag subscriptions.
 
 **Under construction.** The widgets land here one by one; the API is not usable until 1.0.0 is published.
