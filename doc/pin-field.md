@@ -28,6 +28,28 @@ PurePinField.otp(
 )
 ```
 
+## Clipboard and completion
+
+Both modes allow paste. Flutter's secret editor blocks copy and cut. For a custom menu, use
+`EditableTextState.contextMenuButtonItems` rather than reading the controller to build clipboard actions.
+
+Typing, autofill, paste and controller writes follow the same rules. `onChanged` receives normalized edits after
+the frame. If you supply it, `onCompleted` waits one more frame so your callback can replace the code or remove
+the field. Only the latest complete edit can finish. An exception in `onChanged` does not cancel completion. The
+field never submits a request itself.
+
+Switching a secret PIN to a one-time code drops callbacks still pending for the secret, so the new handlers never
+receive it. The controller keeps its text, so clear it when you make that switch. Pending callbacks survive a switch
+from a one-time code to a secret PIN.
+
+Replacing a full code with a different one completes again, as does deleting a digit and re-entering it.
+Moving the caret, repeating the same value, rebuilding or attaching a prefilled controller does not.
+
+Do not attach a controller listener that adds characters the field rejects, such as spaces between digits. The
+field reports the normalized code but cannot keep the controller's text normalized. Format the code in the slots.
+
+When testing both callbacks, use `await tester.pumpAndSettle()` after input.
+
 ## Limits of masking
 
 The editor and the slots are siblings. The visual builders receive masked snapshots and cannot look up the

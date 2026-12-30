@@ -348,7 +348,12 @@ class PurePinField extends StatefulWidget {
   /// Called with the new normalized input value after the frame.
   final ValueChanged<String>? onChanged;
 
-  /// Called after [onChanged] when the new value fills every slot.
+  /// Called once when a new normalized value fills every slot.
+  ///
+  /// If [onChanged] is set, completion waits until the end of the following
+  /// frame. Replacing the value or removing the field cancels that completion.
+  /// Selection changes and repeated writes of the same code do not count.
+  /// An exception thrown by [onChanged] does not cancel completion.
   final ValueChanged<String>? onCompleted;
 
   /// Called after an error cycle has cleared the input.
@@ -509,7 +514,9 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
         oldWidget.showSystemKeyboard != widget.showSystemKeyboard) {
       _focusRefreshVersion++;
     }
-    if (oldWidget.controller != widget.controller || oldWidget.length != widget.length) {
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.length != widget.length ||
+        (oldWidget._isSecret && !widget._isSecret)) {
       _completionVersion++;
     }
     if (oldWidget.controller != widget.controller) {
@@ -519,11 +526,7 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
         _controller?.dispose();
       }
 
-      _controller =
-          widget.controller ??
-          RedactedTextEditingController(
-            text: _normalize(oldWidget.controller?.text ?? _controller?.text ?? widget.initialValue ?? ''),
-          );
+      _controller = widget.controller ?? RedactedTextEditingController.fromValue(oldWidget.controller!.value);
 
       _normalizeControllerAfterBuild();
       _effectiveController.addListener(_handleControllerChanged);
@@ -624,29 +627,35 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
   }
 
   void _handleControllerChanged() {
-    if (_isNormalizing) {
+    final controller = _effectiveController;
+    final normalized = _normalize(controller.text);
+    if (normalized != controller.text) {
+      // A caller's listener may keep undoing the correction. Correct once per
+      // notification instead of recursing.
+      if (_isNormalizing) {
+        return;
+      }
+      _isNormalizing = true;
+      try {
+        controller.value = TextEditingValue(
+          text: normalized,
+          selection: TextSelection.collapsed(offset: normalized.length),
+        );
+      } finally {
+        _isNormalizing = false;
+      }
+    }
+    // A listener may have replaced the value during the correction.
+    _reportValue(_normalize(controller.text));
+  }
+
+  void _reportValue(String value) {
+    if (value == _lastReportedValue) {
       return;
     }
 
-    final normalized = _normalizeControllerValue();
-    if (normalized == _lastReportedValue) {
-      return;
-    }
-
-    _lastReportedValue = normalized;
-    final version = ++_completionVersion;
-    _notifyChanged(normalized);
-    if (normalized.characters.length == widget.length) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || version != _completionVersion || _normalize(_effectiveController.text) != normalized) {
-          return;
-        }
-        if (widget.unfocusOnComplete) {
-          _effectiveFocusNode.unfocus();
-        }
-        widget.onCompleted?.call(normalized);
-      });
-    }
+    _lastReportedValue = value;
+    _notifyChanged(value);
   }
 
   void _normalizeControllerAfterBuild() {
@@ -659,26 +668,9 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
     // after the tree unlocks; builder snapshots normalize independently.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && identical(controller, _effectiveController)) {
-        _normalizeControllerValue();
+        _handleControllerChanged();
       }
     });
-  }
-
-  String _normalizeControllerValue() {
-    final controller = _effectiveController;
-    final normalized = _normalize(controller.text);
-    if (normalized != controller.text) {
-      _isNormalizing = true;
-      try {
-        controller.value = TextEditingValue(
-          text: normalized,
-          selection: TextSelection.collapsed(offset: normalized.length),
-        );
-      } finally {
-        _isNormalizing = false;
-      }
-    }
-    return normalized;
   }
 
   String _normalize(String value) {
@@ -691,24 +683,46 @@ class _PurePinFieldState extends State<PurePinField> with TickerProviderStateMix
       return;
     }
 
-    _isNormalizing = true;
-    _effectiveController.value = _effectiveController.value.copyWith(
-      text: '',
-      selection: const TextSelection.collapsed(offset: 0),
-      composing: TextRange.empty,
-    );
-    _isNormalizing = false;
-    _lastReportedValue = '';
-    _completionVersion++;
-    _notifyChanged('');
+    _effectiveController.clear();
   }
 
   void _notifyChanged(String value) {
+    final version = ++_completionVersion;
+    final complete = value.characters.length == widget.length;
+    final controller = _effectiveController;
+    final secret = widget._isSecret;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        widget.onChanged?.call(value);
+      // Never hand a secret to a one-time code callback.
+      if (!mounted || !identical(controller, _effectiveController) || (secret && !widget._isSecret)) {
+        return;
+      }
+      final onChanged = widget.onChanged;
+      if (onChanged == null) {
+        if (complete) {
+          _complete(value, version);
+        }
+        return;
+      }
+      try {
+        onChanged(value);
+      } finally {
+        if (complete && mounted && version == _completionVersion) {
+          // Let the parent remove or reconfigure the field in response to onChanged.
+          WidgetsBinding.instance.addPostFrameCallback((_) => _complete(value, version));
+          WidgetsBinding.instance.ensureVisualUpdate();
+        }
       }
     });
+  }
+
+  void _complete(String value, int version) {
+    if (!mounted || version != _completionVersion || _normalize(_effectiveController.text) != value) {
+      return;
+    }
+    if (widget.unfocusOnComplete) {
+      _effectiveFocusNode.unfocus();
+    }
+    widget.onCompleted?.call(value);
   }
 
   void _showKeyboard() {

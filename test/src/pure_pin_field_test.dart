@@ -546,6 +546,236 @@ void main() {
   });
 
   groupInBothModes('PurePinField completion', () {
+    testWidgets('switching to internal editing preserves selection and composing without callbacks', (tester) async {
+      const seed = TextEditingValue(
+        text: '1234',
+        selection: TextSelection(baseOffset: 1, extentOffset: 3),
+        composing: TextRange(start: 1, end: 3),
+      );
+      final controller = TextEditingController.fromValue(seed);
+      addTearDown(controller.dispose);
+      final callbacks = <String>[];
+      final external = ValueNotifier(true);
+      addTearDown(external.dispose);
+      await tester.pumpWidget(
+        host(
+          ValueListenableBuilder<bool>(
+            valueListenable: external,
+            builder: (context, useExternal, child) => field(
+              autofocus: false,
+              controller: useExternal ? controller : null,
+              onChanged: callbacks.add,
+              onCompleted: callbacks.add,
+            ),
+          ),
+        ),
+      );
+      external.value = false;
+      await tester.pumpAndSettle();
+      controller.text = 'still caller owned';
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(find.bySubtype<EditableText>()).controller.value, seed);
+      expect(controller.text, 'still caller owned');
+      expect(callbacks, isEmpty);
+    });
+
+    testWidgets('editor, autofill and controller edits complete only new full values', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      final events = <String>[];
+      await tester.pumpWidget(
+        host(
+          field(
+            controller: controller,
+            unfocusOnComplete: false,
+            onChanged: (value) => events.add('changed:$value'),
+            onCompleted: (value) => events.add('completed:$value'),
+          ),
+        ),
+      );
+      await type(tester, '1234');
+      await tester.pumpAndSettle();
+      (tester.state(find.byType(PureTextField)) as AutofillClient).autofill(
+        const TextEditingValue(text: '5678', selection: TextSelection.collapsed(offset: 4)),
+      );
+      await tester.pumpAndSettle();
+      controller.selection = const TextSelection.collapsed(offset: 2);
+      await tester.pumpAndSettle();
+      controller.text = '5678';
+      await tester.pumpAndSettle();
+      controller.text = '567';
+      await tester.pumpAndSettle();
+      controller.text = '5678';
+      await tester.pumpAndSettle();
+      expect(events, [
+        'changed:1234',
+        'completed:1234',
+        'changed:5678',
+        'completed:5678',
+        'changed:567',
+        'changed:5678',
+        'completed:5678',
+      ]);
+    });
+
+    testWidgets('a controller listener can replace the code during normalization', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      final events = <String>[];
+      await tester.pumpWidget(
+        host(
+          field(
+            controller: controller,
+            onChanged: (value) => events.add('changed:$value'),
+            onCompleted: (value) => events.add('completed:$value'),
+          ),
+        ),
+      );
+      controller
+        ..addListener(() {
+          if (controller.text == '1234') {
+            controller.text = '5678';
+          }
+        })
+        ..text = '1234x';
+      await tester.pumpAndSettle();
+      expect(controller.text, '5678');
+      expect(events, ['changed:1234', 'changed:5678', 'completed:5678']);
+    });
+
+    for (final listenFirst in [true, false]) {
+      testWidgets('a conflicting formatter cannot recurse (listens first: $listenFirst)', (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        void format() {
+          final digits = controller.text.replaceAll(' ', '');
+          final formatted = digits.length > 2 ? '${digits.substring(0, 2)} ${digits.substring(2)}' : digits;
+          if (controller.text != formatted) {
+            controller.text = formatted;
+          }
+        }
+
+        if (listenFirst) {
+          controller.addListener(format);
+        }
+        final events = <String>[];
+        await tester.pumpWidget(
+          host(
+            field(
+              controller: controller,
+              onChanged: (value) => events.add('changed:$value'),
+              onCompleted: (value) => events.add('completed:$value'),
+            ),
+          ),
+        );
+        if (!listenFirst) {
+          controller.addListener(format);
+        }
+        controller.text = '1234';
+        expect(tester.takeException(), isNull);
+        await tester.pumpAndSettle();
+        expect(events, ['changed:1234', 'completed:1234']);
+
+        controller.text = '5678';
+        expect(tester.takeException(), isNull);
+        await tester.pumpAndSettle();
+        expect(events, ['changed:1234', 'completed:1234', 'changed:5678', 'completed:5678']);
+      });
+    }
+
+    testWidgets('an exception in onChanged does not cancel completion', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      final completed = <String>[];
+      await tester.pumpWidget(
+        host(
+          field(
+            controller: controller,
+            onChanged: (_) => throw StateError('caller failed'),
+            onCompleted: completed.add,
+          ),
+        ),
+      );
+      controller.text = '1234';
+      await tester.pump();
+      expect(tester.takeException(), isStateError);
+      expect(completed, isEmpty);
+      await tester.pumpAndSettle();
+      expect(completed, ['1234']);
+    });
+
+    testWidgets('only the replacement completes when onChanged rewrites the code', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      final events = <String>[];
+      await tester.pumpWidget(
+        host(
+          field(
+            controller: controller,
+            onChanged: (value) {
+              events.add('changed:$value');
+              if (value == '1234') {
+                controller.text = '5678';
+              }
+            },
+            onCompleted: (value) => events.add('completed:$value'),
+          ),
+        ),
+      );
+      await type(tester, '1234');
+      await tester.pumpAndSettle();
+      expect(events, ['changed:1234', 'changed:5678', 'completed:5678']);
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.text = 'still caller owned';
+      expect(controller.text, 'still caller owned');
+    });
+
+    testWidgets('a replacement controller never receives callbacks for the previous code', (tester) async {
+      final first = TextEditingController();
+      final second = TextEditingController(text: '5678');
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+      final active = ValueNotifier(first);
+      addTearDown(active.dispose);
+      final events = <String>[];
+      await tester.pumpWidget(
+        host(
+          ValueListenableBuilder<TextEditingController>(
+            valueListenable: active,
+            builder: (context, controller, child) => field(
+              controller: controller,
+              onChanged: controller == second ? events.add : null,
+              onCompleted: events.add,
+            ),
+          ),
+        ),
+      );
+      first.text = '1234';
+      active.value = second;
+      await tester.pumpAndSettle();
+      expect(events, isEmpty);
+    });
+
+    testWidgets('onChanged can remove the field before completion', (tester) async {
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      final completed = <String>[];
+      await tester.pumpWidget(
+        host(
+          ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (context, show, child) => show
+                ? field(onChanged: (_) => visible.value = false, onCompleted: completed.add)
+                : const SizedBox.shrink(),
+          ),
+        ),
+      );
+      await type(tester, '1234');
+      await tester.pumpAndSettle();
+      expect(find.byType(PurePinField), findsNothing);
+      expect(completed, isEmpty);
+    });
+
     testWidgets('rapid edits report only the surviving completion once', (tester) async {
       final controller = TextEditingController();
       addTearDown(controller.dispose);
@@ -976,6 +1206,8 @@ void main() {
       expect(controller.text, '3456');
       expect(editor.evaluate().single.getSemanticsData().value, '3456');
       expect(find.text('6'), findsOneWidget);
+      expect(callbacks, ['tap:false', 'changed:3456']);
+      await tester.pump();
       expect(callbacks, ['tap:false', 'changed:3456', 'completed:3456']);
       await tester.pump();
       expect(focusNode.hasPrimaryFocus, isFalse);
@@ -1078,8 +1310,17 @@ void main() {
   });
 
   groupInBothModes('PurePinField selection menu', () {
-    void mockClipboard(WidgetTester tester, String text) {
+    List<String> mockClipboard(WidgetTester tester, String initialText) {
+      var text = initialText;
+      final writes = <String>[];
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          text = (call.arguments as Map)['text'] as String;
+          writes.add(text);
+        }
+        if (call.method == 'Clipboard.hasStrings') {
+          return {'value': text.isNotEmpty};
+        }
         if (call.method == 'Clipboard.getData') {
           return <String, dynamic>{'text': text};
         }
@@ -1087,6 +1328,7 @@ void main() {
         return null;
       });
       addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      return writes;
     }
 
     Future<void> enableFlutterMenu(WidgetTester tester) async {
@@ -1123,6 +1365,87 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
     }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('copy and cut protect secrets through the menu, intents and semantics', (tester) async {
+      await enableFlutterMenu(tester);
+      final writes = mockClipboard(tester, 'untouched');
+      final controller = TextEditingController(text: '7391');
+      addTearDown(controller.dispose);
+      late EditableTextState menu;
+      await tester.pumpWidget(
+        host(
+          field(
+            controller: controller,
+            contextMenuBuilder: (context, state) {
+              menu = state;
+              return _menu(context, state);
+            },
+          ),
+        ),
+      );
+      await longPressField(tester);
+      controller.selection = const TextSelection(baseOffset: 0, extentOffset: 4);
+      await tester.pump();
+      final actions = menu.contextMenuButtonItems.map((item) => item.kind);
+      expect(actions.contains(ContextMenuButtonKind.copy), !secret);
+      expect(actions.contains(ContextMenuButtonKind.cut), !secret);
+      final data = find.semantics
+          .byPredicate((node) => !node.isMergedIntoParent && node.getSemanticsData().flagsCollection.isTextField)
+          .evaluate()
+          .single
+          .getSemanticsData();
+      expect(data.hasAction(SemanticsAction.copy), !secret);
+      expect(data.hasAction(SemanticsAction.cut), !secret);
+
+      final focus = menu.widget.focusNode.context!;
+      Actions.invoke(focus, CopySelectionTextIntent.copy);
+      Actions.invoke(focus, const CopySelectionTextIntent.cut(SelectionChangedCause.keyboard));
+      await tester.pump();
+      expect(writes, secret ? isEmpty : ['7391', '7391']);
+      expect(controller.text, secret ? '7391' : '');
+      if (secret) {
+        menu
+          ..copySelection(SelectionChangedCause.toolbar)
+          ..cutSelection(SelectionChangedCause.toolbar);
+        await tester.pump();
+        expect(writes, isEmpty);
+        expect(controller.text, '7391');
+      }
+    });
+
+    testWidgets('Ctrl+C and Ctrl+X cannot export a secret selection', (tester) async {
+      final writes = mockClipboard(tester, 'untouched');
+      final controller = TextEditingController(text: '7391');
+      addTearDown(controller.dispose);
+      final child = field(controller: controller);
+      // Flutter delegates the default web bindings to the browser. Exercise
+      // app-provided Flutter bindings there, with OTP as a positive control.
+      await tester.pumpWidget(
+        host(
+          kIsWeb
+              ? Shortcuts(
+                  shortcuts: const {
+                    SingleActivator(LogicalKeyboardKey.keyC, control: true): CopySelectionTextIntent.copy,
+                    SingleActivator(LogicalKeyboardKey.keyX, control: true): CopySelectionTextIntent.cut(
+                      SelectionChangedCause.keyboard,
+                    ),
+                  },
+                  child: child,
+                )
+              : DefaultTextEditingShortcuts(child: child),
+        ),
+      );
+      await tester.pumpAndSettle();
+      controller.selection = const TextSelection(baseOffset: 0, extentOffset: 4);
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(writes, secret ? isEmpty : ['7391', '7391']);
+      expect(controller.text, secret ? '7391' : '');
+    }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
     testWidgets('draws no menu without a builder', (tester) async {
       await enableFlutterMenu(tester);

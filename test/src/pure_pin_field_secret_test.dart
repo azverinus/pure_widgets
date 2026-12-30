@@ -146,6 +146,75 @@ void _expectSecretPresentation(_Seen seen, {required int filled}) {
 
 void main() {
   group('PurePinField secret', () {
+    for (final switchAfterChange in [false, true]) {
+      testWidgets('switching to OTP drops pending PIN callbacks (changed: $switchAfterChange)', (tester) async {
+        final otp = ValueNotifier(false);
+        final controller = TextEditingController();
+        addTearDown(otp.dispose);
+        addTearDown(controller.dispose);
+        final received = <String>[];
+        await tester.pumpWidget(
+          _host(
+            ValueListenableBuilder<bool>(
+              valueListenable: otp,
+              builder: (context, isOtp, child) => _pin(
+                _Seen(),
+                otp: isOtp,
+                length: _sentinel.length,
+                controller: controller,
+                onChanged: isOtp ? received.add : (_) => otp.value = true,
+                onCompleted: received.add,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        controller.text = _sentinel;
+        if (!switchAfterChange) {
+          otp.value = true;
+        }
+        await tester.pumpAndSettle();
+        expect(tester.widget<EditableText>(find.bySubtype<EditableText>()).obscureText, isFalse);
+        expect(received, isEmpty);
+      });
+    }
+
+    for (final switchAfterChange in [false, true]) {
+      testWidgets('switching from OTP keeps pending callbacks (changed: $switchAfterChange)', (tester) async {
+        final otp = ValueNotifier(true);
+        final controller = TextEditingController();
+        addTearDown(otp.dispose);
+        addTearDown(controller.dispose);
+        final events = <String>[];
+        await tester.pumpWidget(
+          _host(
+            ValueListenableBuilder<bool>(
+              valueListenable: otp,
+              builder: (context, isOtp, child) => _pin(
+                _Seen(),
+                otp: isOtp,
+                length: _sentinel.length,
+                controller: controller,
+                onChanged: (value) {
+                  events.add('changed:$value');
+                  otp.value = false;
+                },
+                onCompleted: (value) => events.add('completed:$value'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        controller.text = _sentinel;
+        if (!switchAfterChange) {
+          otp.value = false;
+        }
+        await tester.pumpAndSettle();
+        expect(tester.widget<EditableText>(find.bySubtype<EditableText>()).obscureText, isTrue);
+        expect(events, ['changed:$_sentinel', 'completed:$_sentinel']);
+      });
+    }
+
     testWidgets('gives builders and descendants occupancy, the active slot and status only', (tester) async {
       final seen = _Seen();
       final callbacks = <String>[];
